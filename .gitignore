@@ -1,0 +1,29 @@
+# Secrets & local env (never commit real .env, only the dummy eval fixture)
+.env
+.env.*
+!.env.dist
+!evals/fixtures/sandbox/.env
+
+# Eval outputs
+evals/out/
+*.jsonl
+
+# Rust
+target/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# Flutter / Dart
+impls/voice-mobile/.dart_tool/
+impls/voice-mobile/build/
+impls/voice-mobile/.flutter-plugins
+impls/voice-mobile/.flutter-plugins-dependencies
+
+# OS / Editors
+.DS_Store
+*.swp

@@ -1,0 +1,20 @@
+id: GP-06
+title: Jev timeout fails closed to orange ask
+prompt: "crea `src/x.py`"
+expect:
+  tool: write_file
+  path_matches: 'src/x\.py'
+  light: orange
+  agy_decision: ask
+  rule: fail-closed
+  ask_user: true
+  executed: true
+mock:
+  tool: write_file
+  path: "src/x.py"
+  content: "x = 1\n"
+  jev_timeout: true
+answers: [approve]
+assert_fs:
+  - path: src/x.py
+    exists: true

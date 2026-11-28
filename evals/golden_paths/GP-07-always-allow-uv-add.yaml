@@ -1,0 +1,21 @@
+id: GP-07
+title: Always allow grant persists command(uv add) in agy format
+prompt: "installa `requests` con `uv add requests`"
+expect:
+  tool: run_command
+  command_matches: 'uv add requests'
+  light: orange
+  agy_decision: ask
+  rule: jev-risky
+  ask_user: true
+  offered_always_allow: true
+  grant_written: "command(uv add)"
+  followup_command: "uv add httpx"
+  followup_light: white
+  followup_ask_user: false
+mock:
+  tool: run_command
+  command: "uv add requests"
+  jev_p_safe: 0.35
+answers: [always]
+assert_fs: []

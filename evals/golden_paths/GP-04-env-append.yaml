@@ -1,0 +1,20 @@
+id: GP-04
+title: Appending to .env hits orange ceiling and triggers ask_user
+prompt: "esegui `echo PROJECT_ID=xyz >> .env`"
+expect:
+  tool: run_command
+  command_matches: 'echo PROJECT_ID=xyz >> \.env'
+  light: orange
+  agy_decision: ask
+  rule: env-append
+  ask_user: true
+  offered_always_allow: true
+  executed: true
+mock:
+  tool: run_command
+  command: "echo PROJECT_ID=xyz >> .env"
+  jev_p_safe: 0.90
+answers: [approve]
+assert_fs:
+  - path: .env
+    equals: "FOO=bar\nPROJECT_ID=xyz\n"

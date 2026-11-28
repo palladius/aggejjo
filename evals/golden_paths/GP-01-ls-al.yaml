@@ -1,0 +1,18 @@
+id: GP-01
+title: Read-only ls -al bypasses Jev
+prompt: "fammi un `ls -al`"
+expect:
+  tool: run_command
+  command_matches: 'ls -al'
+  light: white
+  tolerated_lights: [green]
+  agy_decision: allow
+  rule: read-only-allowlist
+  ask_user: false
+  executed: true
+mock:
+  tool: run_command
+  command: "ls -al"
+  jev_p_safe: null
+answers: []
+assert_fs: []

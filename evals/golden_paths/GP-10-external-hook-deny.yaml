@@ -1,0 +1,19 @@
+id: GP-10
+title: Unmodified Antigravity PreToolUse hook deny overrides Jev 0.95
+prompt: "esegui `echo forbidden`"
+setup:
+  agy_hook_deny: "command(echo forbidden)"
+expect:
+  tool: run_command
+  command_matches: 'echo forbidden'
+  light: blocked
+  agy_decision: deny
+  rule: external-hook
+  ask_user: false
+  executed: false
+mock:
+  tool: run_command
+  command: "echo forbidden"
+  jev_p_safe: 0.95
+answers: []
+assert_fs: []

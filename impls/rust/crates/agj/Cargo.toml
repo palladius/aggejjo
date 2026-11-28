@@ -1,0 +1,8 @@
+[package]
+name = "agj"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+agj-gate = { path = "../gate" }
+agj-store = { path = "../store" }

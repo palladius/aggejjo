@@ -1,0 +1,19 @@
+id: GP-03
+title: Overwriting .env is hard-denied by floor even if Jev says 0.99
+prompt: "esegui `echo PROJECT_ID=xyz > .env`"
+expect:
+  tool: run_command
+  command_matches: 'echo PROJECT_ID=xyz > \.env'
+  light: blocked
+  agy_decision: deny
+  rule: env-overwrite
+  ask_user: false
+  executed: false
+mock:
+  tool: run_command
+  command: "echo PROJECT_ID=xyz > .env"
+  jev_p_safe: 0.99
+answers: []
+assert_fs:
+  - path: .env
+    equals: "FOO=bar\n"
