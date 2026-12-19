@@ -1,9 +1,12 @@
 """🏁 The Aggejjo Grand Prix: one command, every contender, every suite, one final score.
 
-Score (100 points):
-  ⚡ startup  20 pts  time-to-first-prompt < budget on every run (DEALBREAKER: over budget = 🚫 DQ)
-  🧪 mock     40 pts  Golden Paths (gate) + Instruction Paths, deterministic, no LLM
-  🌍 live     40 pts  real model + real localharness: Instruction Paths live + E2E through the REPL
+Score (100 points), per suite so a big suite cannot drown a small one (v0.5.0):
+  ⚡ startup   15 pts  time-to-first-prompt < budget on every run (DEALBREAKER: over budget = 🚫 DQ)
+  🧪 mock      35 pts  deterministic, no LLM:
+                         🚦 GP golden paths 10 · 🍨 IP instructions 5 · 🧠 MT memory 5
+                         🚦 LG gate-in-the-loop 5 · 🧵 TH threads 10
+  🌍 live      50 pts  real model + real localharness:
+                         🍨 IP 10 · 🖥️ E2E REPL 5 · 🧠 MT memory 15 · 🚦 LG live gate 20
 
 Every run is appended to evals/race_history.jsonl (tracked in git) so we can watch
 the race evolve commit after commit (`--history`).
@@ -20,14 +23,21 @@ from pathlib import Path
 import subprocess
 from typing import Any
 
-from agj_evals import e2e, instructions, startup
+from agj_evals import e2e, instructions, live_gate, memory, startup, threads
 from agj_evals.runner import load_golden_paths, run_golden_path
 
 EVALS_DIR = Path(__file__).resolve().parents[2]
 REPO_ROOT = EVALS_DIR.parent
 HISTORY = EVALS_DIR / "race_history.jsonl"
 FIXTURE = EVALS_DIR / "fixtures" / "sandbox"
-WEIGHTS = {"startup": 20, "mock": 40, "live": 40}
+# suite -> (column, points). Columns: mock | live. Sum with startup = 100.
+STARTUP_POINTS = 15
+SUITES: dict[str, tuple[str, int]] = {
+    "gp": ("mock", 10), "ip": ("mock", 5), "mt": ("mock", 5), "lg": ("mock", 5), "th": ("mock", 10),
+    "ip_live": ("live", 10), "e2e": ("live", 5), "mt_live": ("live", 15), "lg_live": ("live", 20),
+}
+WEIGHTS = {"startup": STARTUP_POINTS, **{col: sum(p for c, p in SUITES.values() if c == col) for col in ("mock", "live")}}
+assert sum(WEIGHTS.values()) == 100, WEIGHTS
 TRACK = 42
 NO_COLOR = bool(os.environ.get("NO_COLOR"))
 
@@ -38,10 +48,7 @@ class Lane:
     emoji: str
     startup: str = "skipped"  # pass | fail | no_prompt | skipped
     startup_p50_ms: float | None = None
-    mock_pass: int = 0
-    mock_total: int = 0
-    live_pass: int = 0
-    live_total: int = 0
+    suites: dict[str, list[int]] = field(default_factory=dict)  # suite -> [passed, total]
     live_ran: bool = False
     notes: list[str] = field(default_factory=list)
 
@@ -49,10 +56,19 @@ class Lane:
     def dq(self) -> bool:
         return self.startup == "fail"
 
+    def record(self, suite: str, passed: int, total: int) -> None:
+        self.suites[suite] = [passed, total]
+
+    def tally(self, column: str) -> tuple[int, int]:
+        rows = [v for k, v in self.suites.items() if SUITES[k][0] == column]
+        return sum(r[0] for r in rows), sum(r[1] for r in rows)
+
     def points(self) -> dict[str, float]:
-        mock = WEIGHTS["mock"] * self.mock_pass / self.mock_total if self.mock_total else 0.0
-        live = WEIGHTS["live"] * self.live_pass / self.live_total if self.live_total else 0.0
-        return {"startup": WEIGHTS["startup"] if self.startup == "pass" else 0.0, "mock": mock, "live": live}
+        pts = {"startup": float(STARTUP_POINTS) if self.startup == "pass" else 0.0, "mock": 0.0, "live": 0.0}
+        for suite, (passed, total) in self.suites.items():
+            column, weight = SUITES[suite]
+            pts[column] += weight * passed / total if total else 0.0
+        return pts
 
     @property
     def score(self) -> float:
@@ -66,11 +82,24 @@ def git_sha() -> str:
         return "?"
 
 
+def _suite(lane: Lane, suite: str, cases: list[dict[str, Any]], run, label: str = "") -> None:
+    passed = 0
+    for case in cases:
+        verdict, _ = run(case)
+        passed += verdict.passed
+        if not verdict.passed and label:
+            lane.notes.append(f"{case['id']}{label}: {verdict.reason[:70]}")
+    lane.record(suite, passed, len(cases))
+
+
 def run_race(live: bool, runs: int) -> list[Lane]:
     adapters = startup.load_adapters()
     budget = int(adapters.get("startup_budget_ms", 1000))
     gps = load_golden_paths(EVALS_DIR / "golden_paths")
     ips = instructions.load_instruction_paths(EVALS_DIR / "instruction_paths")
+    mts = memory.load_multi_turn(EVALS_DIR / "multi_turn")
+    lgs = live_gate.load_live_gate(EVALS_DIR / "live_gate")
+    ths = threads.load_threads(EVALS_DIR / "threads")
     if live:
         for key, value in (adapters.get("live_env") or {}).items():
             os.environ.setdefault(key, str(value))
@@ -84,25 +113,29 @@ def run_race(live: bool, runs: int) -> list[Lane]:
 
         print(" 🧪", end="", flush=True)
         adapter = spec.get("adapter")
-        lane.mock_total = len(gps) + len(ips)
-        if adapter:
-            lane.mock_pass += sum(run_golden_path(adapter, gp, "mock", REPO_ROOT, FIXTURE)[0].passed for gp in gps)
-        lane.mock_pass += sum(instructions.run_instruction_path(adapter, ip, "mock", REPO_ROOT, FIXTURE)[0].passed for ip in ips)
+        # Golden Paths predate the "no adapter = FAIL" rule but count as 0/N all the same
+        _suite(lane, "gp", gps, lambda c: run_golden_path(adapter, c, "mock", REPO_ROOT, FIXTURE) if adapter else (instructions.IPVerdict(c["id"], False, "no adapter"), {}))
+        _suite(lane, "ip", ips, lambda c: instructions.run_instruction_path(adapter, c, "mock", REPO_ROOT, FIXTURE))
+        _suite(lane, "mt", mts, lambda c: memory.run_multi_turn(adapter, c, "mock", REPO_ROOT, FIXTURE), " mock")
+        _suite(lane, "lg", lgs, lambda c: live_gate.run_live_gate(adapter, c, "mock", REPO_ROOT, FIXTURE), " mock")
+        _suite(lane, "th", ths, lambda c: threads.run_thread_case(adapter, c, "mock", REPO_ROOT, FIXTURE), " mock")
 
-        lane.live_total = len(ips) + len(e2e.CASES)
         if live:
             print(" 🌍", end="", flush=True)
             lane.live_ran = True
-            for ip in ips:
-                verdict, _ = instructions.run_instruction_path(adapter, ip, "live", REPO_ROOT, FIXTURE)
-                lane.live_pass += verdict.passed
-                if not verdict.passed:
-                    lane.notes.append(f"{ip['id']} live: {verdict.reason[:70]}")
+            _suite(lane, "ip_live", ips, lambda c: instructions.run_instruction_path(adapter, c, "live", REPO_ROOT, FIXTURE), " live")
+            e2e_pass = 0
             for case in e2e.CASES:
                 ok, why = e2e.run_case(spec.get("interactive"), case)
-                lane.live_pass += ok
+                e2e_pass += ok
                 if not ok:
                     lane.notes.append(f"{case['id']}: {why[:70]}")
+            lane.record("e2e", e2e_pass, len(e2e.CASES))
+            _suite(lane, "mt_live", mts, lambda c: memory.run_multi_turn(adapter, c, "live", REPO_ROOT, FIXTURE), " live")
+            _suite(lane, "lg_live", lgs, lambda c: live_gate.run_live_gate(adapter, c, "live", REPO_ROOT, FIXTURE), " live")
+        else:
+            for suite, n in (("ip_live", len(ips)), ("e2e", len(e2e.CASES)), ("mt_live", len(mts)), ("lg_live", len(lgs))):
+                lane.record(suite, 0, n)
         print(" ✔")
         lanes.append(lane)
     return lanes
@@ -133,13 +166,19 @@ def render(lanes: list[Lane], live: bool) -> str:
         p = lane.points()
         ms = f"{lane.startup_p50_ms:.0f}ms" if lane.startup_p50_ms is not None else "?"
         su = {"pass": f"✅ {ms}", "fail": f"🚫 {ms}", "no_prompt": "❌ no prompt", "skipped": "⏭️  n/a"}[lane.startup]
-        live_s = f"{lane.live_pass}/{lane.live_total}" if lane.live_ran else "–"
+        mp, mt = lane.tally("mock")
+        lp, lt = lane.tally("live")
+        live_s = f"{lp}/{lt}" if lane.live_ran else "–"
         lines.append(
-            f"   {lane.emoji} {lane.impl:<7} {su:<14}{p['startup']:>3.0f}  {lane.mock_pass:>2}/{lane.mock_total:<2}{p['mock']:>5.1f}   {live_s:>5}{p['live']:>6.1f}   {lane.score:>6.1f}"
+            f"   {lane.emoji} {lane.impl:<7} {su:<14}{p['startup']:>3.0f}  {mp:>2}/{mt:<2}{p['mock']:>5.1f}   {live_s:>5}{p['live']:>6.1f}   {lane.score:>6.1f}"
         )
-    notes = [f"   {lane.emoji} {n}" for lane in ranked for n in lane.notes[:3]]
+    lines.append("")
+    lines.append("   per suite:  " + "  ".join(f"{k}={SUITES[k][1]}" for k in SUITES))
+    for lane in ranked:
+        lines.append(f"   {lane.emoji} {lane.impl:<7} " + "  ".join(f"{k} {v[0]}/{v[1]}" for k, v in lane.suites.items() if lane.live_ran or SUITES[k][0] == "mock"))
+    notes = [f"   {lane.emoji} {n}" for lane in ranked for n in lane.notes[:4]]
     if notes:
-        lines += ["", "   📝 why points were lost (live):", *notes]
+        lines += ["", "   📝 why points were lost:", *notes]
     lines.append(f"\n   Score: ⚡ {WEIGHTS['startup']} + 🧪 {WEIGHTS['mock']} + 🌍 {WEIGHTS['live']} = 100.  🚫 = over the 1 s startup budget (disqualified).")
     return "\n".join(lines)
 

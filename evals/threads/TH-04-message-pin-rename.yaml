@@ -1,0 +1,21 @@
+id: TH-04
+title: "Cross-thread message lands in the target thread; pin and rename persist"
+why: >-
+  `thread_message(id, text)` delivers text from one thread to another (recorded with the
+  sender id). pin / rename are plain metadata updates that must survive across processes.
+steps:
+  - op: {op: new, project: $workspace, count: 2, titles: [mittente, destinatario]}
+    save: [src, dst]
+    expect: {ok: true, count: 2}
+  - op: {op: message, from: $src, to: $dst, text: "ciao dal thread mittente 🍨"}
+    expect: {ok: true, message: {from: $src, to: $dst, text: "ciao dal thread mittente 🍨"}}
+  - op: {op: show, id: $dst}
+    expect: {ok: true, count: 1, messages_include: [{from: $src, text: "ciao dal thread mittente 🍨"}]}
+  - op: {op: pin, id: $dst}
+    expect: {ok: true, first: {id: $dst, pinned: true}}
+  - op: {op: rename, id: $dst, title: "gelato talk"}
+    expect: {ok: true, first: {id: $dst, title: "gelato talk"}}
+  - op: {op: show, id: $dst}
+    expect: {ok: true, first: {id: $dst, pinned: true, title: "gelato talk"}}
+  - op: {op: show, id: $src}
+    expect: {ok: true, first: {id: $src, pinned: false, title: mittente}}

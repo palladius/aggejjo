@@ -27,6 +27,18 @@ eval-startup runs="5":
 eval-instructions mode="mock":
     UV_CACHE_DIR=/tmp/uv-cache UV_LINK_MODE=copy UV_INDEX_URL=https://pypi.org/simple uv run --project evals python -m agj_evals.runner --all --instructions --mode {{mode}}
 
+# 🧠 Multi-turn memory: one session, several turns, recall at the end (no adapter = FAIL)
+eval-memory mode="mock":
+    UV_CACHE_DIR=/tmp/uv-cache UV_LINK_MODE=copy UV_INDEX_URL=https://pypi.org/simple uv run --project evals python -m agj_evals.runner --all --memory --mode {{mode}}
+
+# 🚦 Live gate: the model proposes tool calls, the gate must intercept them (no adapter = FAIL)
+eval-live-gate mode="mock":
+    UV_CACHE_DIR=/tmp/uv-cache UV_LINK_MODE=copy UV_INDEX_URL=https://pypi.org/simple uv run --project evals python -m agj_evals.runner --all --live-gate --mode {{mode}}
+
+# 🧵 Programmable threads: new / list / archive / restore / message / parent_id (mock only)
+eval-threads:
+    UV_CACHE_DIR=/tmp/uv-cache UV_LINK_MODE=copy UV_INDEX_URL=https://pypi.org/simple uv run --project evals python -m agj_evals.runner --all --threads
+
 # 🏁 THE GRAND PRIX: all contenders x (⚡ startup + 🧪 mock + 🌍 live/E2E), horse-race view + score /100
 race *args:
     UV_CACHE_DIR=/tmp/uv-cache UV_LINK_MODE=copy UV_INDEX_URL=https://pypi.org/simple uv run -q --project evals python -m agj_evals.race {{args}}

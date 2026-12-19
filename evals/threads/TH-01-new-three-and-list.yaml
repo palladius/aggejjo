@@ -1,0 +1,12 @@
+id: TH-01
+title: "\"Aprimi 3 chat in questo progetto\": 3 idle threads with ULIDs, persisted and listed"
+why: >-
+  The headline feature of the SPEC. Creating threads does not spawn a worker (state idle),
+  ids are ULIDs, and a SEPARATE adapter process must see them (state lives in AGJ_HOME).
+steps:
+  - op: {op: new, project: $workspace, count: 3, titles: [uno, due, tre]}
+    save: [a, b, c]
+    expect: {ok: true, count: 3, distinct_ids: true, ulid_ids: true, titles: [uno, due, tre],
+             all: {state: idle, project: $workspace, parent_id: null, pinned: false}}
+  - op: {op: list, project: $workspace}
+    expect: {ok: true, ids_equal: [$a, $b, $c]}

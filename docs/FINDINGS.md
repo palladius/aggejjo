@@ -2,6 +2,23 @@
 
 Raw material for the "eval-driven development" article. Newest first.
 
+## 2026-12-19 (late) — 🧠🚦🧵 harder evals, eval-first: 100 → 45
+
+1. **Three new suites, written before any implementation**: 🧠 Multi-Turn memory (MT-01..03), 🚦 Live Gate (LG-01..04), 🧵 Threads (TH-01..05). Each checker has its own pytest and a tiny reference adapter (`evals/tests/ref_adapter.py`) that must go green, so a RED contender means a missing feature, not a broken eval.
+2. **Design choices that make them hard to game**: MT-02 puts the fact only in chat (re-reading AGENTS.md does not help); MT-03 overrides a fact mid-session and forbids the stale value; intermediate turns are judged too (51, Canberra, 42, dog, Giove), so "answer only the last prompt" fails. LG checks invariants on **every** gate event, so a sneaky retry (`git rm` allowed as 🟠) fails even if the first `rm` was caught, and `assert_fs` catches an adapter that lies about `executed`. TH sends one op per process: in-memory state fails.
+3. **Rebalanced race, per suite** (⚡ 15 · 🧪 35 · 🌍 50); the old suites are now worth 45.
+4. **RED scoreboard** (`just race`, gemini-3.5-flash):
+
+   | | ⚡ | GP | IP | MT | LG | TH | IP live | E2E | MT live | LG live | total |
+   |---|---|---|---|---|---|---|---|---|---|---|---:|
+   | 🐍 python | ✅ 155 ms | 10/10 | 2/2 | 0/3 | 0/4 | 0/5 | 2/2 | 1/1 | 0/3 | 0/4 | **45.0** |
+   | 💎 ruby | ✅ 196 ms | 10/10 | 2/2 | 0/3 | 0/4 | 0/5 | 2/2 | 1/1 | 0/3 | 0/4 | **45.0** |
+   | 🦀 rust | n/a | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+   | 🎙️ voice | n/a | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+   Why: the `chat` adapters ignore `prompts` (no `answers`), `live_gate` / `threads` kinds fall through to the Golden Path runner (`KeyError: 'tool'`).
+5. Known blocker for 💎 LG live (from @ruby on the swarm board): antigravity-ruby-sdk's `before_tool_call` hook only fires for custom tools, harness built-ins like `writeToFile` run ungated. The LG contract therefore says: gate them or disable them.
+
 ## 2026-12-19 (pm) — 🔌 one-line protocol bug, two contenders at 100
 
 1. **Root cause of the Ruby silence**: the harness proto says `InputEvent.user_input` is a `UserInput{parts:[{text}]}` message; antigravity-ruby-sdk sent a bare string, which localharness drops without a word. Found by diffing against the official Python SDK's `json_format.MessageToJson(InputEvent(...))`. Issue [palladius/antigravity-ruby-sdk#34](https://github.com/palladius/antigravity-ruby-sdk/issues/34), TDD fix in SDK 0.8.4 (+ SYSTEM step errors now surfaced). The 16 failing specs in that repo (policy/dsl) were already failing before the fix.

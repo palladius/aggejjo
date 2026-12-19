@@ -1,0 +1,23 @@
+id: TH-05
+title: "Errors are errors (unknown ids, illegal transitions) and projects are isolated"
+why: >-
+  A programmable API used by an agent must fail loudly instead of silently succeeding:
+  archiving an unknown id, restoring a thread that is not archived, or messaging a
+  ghost is ok=false. Threads of another project must not leak into this project's list.
+steps:
+  - op: {op: new, project: $workspace, count: 1, titles: [qui]}
+    save: here
+    expect: {ok: true, count: 1}
+  - op: {op: new, project: $other_project, count: 1, titles: [altrove]}
+    save: there
+    expect: {ok: true, count: 1, first: {project: $other_project}}
+  - op: {op: list, project: $workspace}
+    expect: {ok: true, ids_equal: [$here]}
+  - op: {op: archive, id: 01HZZZZZZZZZZZZZZZZZZZZZZZ}
+    expect: {ok: false}
+  - op: {op: restore, id: $here}
+    expect: {ok: false}
+  - op: {op: message, from: $here, to: 01HZZZZZZZZZZZZZZZZZZZZZZZ, text: "c'è nessuno?"}
+    expect: {ok: false}
+  - op: {op: show, id: $here}
+    expect: {ok: true, first: {state: idle}}

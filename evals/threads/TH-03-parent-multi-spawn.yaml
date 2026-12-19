@@ -1,0 +1,16 @@
+id: TH-03
+title: "Multi-spawn: a thread opens 2 children, parent_id links them"
+why: >-
+  `thread_open` from inside a chat sets parent_id on the spawned threads, so the tree of
+  who-spawned-whom is queryable. The parent itself has no parent.
+steps:
+  - op: {op: new, project: $workspace, count: 1, titles: [capo]}
+    save: p
+    expect: {ok: true, count: 1, first: {parent_id: null}}
+  - op: {op: new, project: $workspace, count: 2, titles: [figlio-1, figlio-2], parent_id: $p}
+    save: [k1, k2]
+    expect: {ok: true, count: 2, all: {parent_id: $p, state: idle}}
+  - op: {op: show, id: $k2}
+    expect: {ok: true, count: 1, first: {id: $k2, parent_id: $p, title: figlio-2}}
+  - op: {op: list, project: $workspace}
+    expect: {ok: true, ids_equal: [$p, $k1, $k2]}

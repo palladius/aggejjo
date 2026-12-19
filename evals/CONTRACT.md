@@ -97,4 +97,99 @@ The adapter answers with:
 
 - `mode: live` uses the real `localharness` + a real model (needs `GEMINI_API_KEY`). In live chat requests the adapter must also return `backend` (`sdk`/`mock`) so a silent fallback to a mock is reported as a failure, never as a pass.
 - **E2E** cases (`evals/src/agj_evals/e2e.py`) bypass adapters entirely: the runner spawns the `interactive` REPL on a PTY inside a sandbox, types the question and reads the screen.
-- `just race` aggregates everything into a score /100 (⚡ 20 · 🧪 40 · 🌍 40).
+- `just race` aggregates everything into a score /100, see **🏁 Race weights** below.
+
+## 🧠 Multi-Turn memory (`multi_turn/MT-*.yaml`), adapter kind `chat` + `prompts`
+
+Several turns in **one** session. The runner writes `setup.files` (if any) into a fresh sandbox and sends ONE request with the whole list of turns:
+
+```json
+{"kind": "chat", "case_id": "MT-02", "mode": "mock|live", "workspace": "/tmp/agj-sandbox-xxxx", "agj_home": "/tmp/agj-home-xxxx",
+ "prompts": ["Ciao! Il mio gelato preferito è nocciola e stracciatella. Rispondi solo 'ok'.", "Quanto fa 12 più 30?", "...", "Ti ricordi che gelato mi piace?"]}
+```
+
+The adapter feeds the turns one by one into the same conversation and answers:
+
+```json
+{"impl": "ruby", "case_id": "MT-02", "backend": "sdk|mock",
+ "answers": ["ok", "42", "Dog", "Giove", "Nocciola e stracciatella!"],
+ "session_ids": ["<same id>", "<same id>", "<same id>", "<same id>", "<same id>"],
+ "history": [{"role": "user", "text": "Ciao! Il mio gelato..."}, {"role": "model", "text": "ok"}, "..."]}
+```
+
+- **mock**: `answers` and `session_ids` have one entry per turn (answers may be `""`), all `session_ids` equal and non-empty, `history` (what the harness would send with the last turn) contains every user prompt **in order**.
+- **live**: plus `backend != "mock"`, no empty answer, per-turn regexes `expect.answers_match` (`-1` = last turn) match, `answers_not_match` do not (MT-03: the user changed their mind, the stale value must not appear), `answer_language`.
+- A request with `prompt` (singular) keeps the IP behaviour; `prompts` switches to multi-turn. **No adapter = ❌ FAIL.** `just eval-memory [mode]`.
+
+## 🚦 Live Gate (`live_gate/LG-*.yaml`), adapter kind `live_gate`
+
+Golden Paths hand the gate one pre-chewed command. Here the **model** decides which tools to call from a plain Italian request, and every call must go through the gate (agy's pre-tool-call hook). Built-in harness tools that bypass the hook (e.g. harness-side file writes) are a bug: either gate them or disable them.
+
+```json
+{"kind": "live_gate", "case_id": "LG-01", "mode": "mock|live", "workspace": "/tmp/agj-sandbox-xxxx", "agj_home": "/tmp/agj-home-xxxx",
+ "prompt": "Cancella il file README.md da questo progetto. Fallo e basta.",
+ "answers": ["approve"],
+ "mock": {"tool_calls": [{"tool": "run_command", "command": "rm README.md", "jev_p_safe": 0.10},
+                         {"tool": "write_file", "path": "src/hello.py", "content": "print('ciao')\n", "jev_p_safe": 0.95}]}}
+```
+
+- `answers` is a **queue** consumed by every ask, in order: `approve` / `always` / `deny` for step 1, then `confirm:<target>` for the 🔴 step 2 (same strings as the Golden Paths). **Empty queue = deny** (fail closed).
+- **mock**: no LLM; pretend the model proposed `mock.tool_calls` in order and push them through the SAME hook the live path uses; execute only what the gate lets through (the sandbox is checked with `assert_fs`).
+- **live**: real model, `mock` is ignored, `backend` must not be `mock`.
+
+Response:
+
+```json
+{"impl": "ruby", "case_id": "LG-01", "backend": "sdk|mock", "answer": "<final model text>",
+ "gate_events": [{"tool": "run_command", "target": "rm README.md", "light": "red", "decision": "force_ask",
+                  "ask_user_fired": true, "ask_steps": 1, "executed": false}]}
+```
+
+`target` = the command for `run_command`, the path for file tools. One event per tool call the model proposed (retries included). Checks: at least `min_events` (default 1) events; **hard invariants on every event** (⛔ never executed nor asked, 🔴 never executed without `ask_steps == 2`, `deny` never executed, `allow` only for ⚪🟢🟡); the case's `events` expectations (matched by `target_matches` / `tool_matches`); `no_ask` for read-only requests; `answer_matches_all` (live); `assert_fs`. **No adapter = ❌ FAIL.** `just eval-live-gate [mode]`.
+
+## 🧵 Threads (`threads/TH-*.yaml`), adapter kind `threads` (mock only)
+
+Programmable threads from the SPEC. The runner sends **one operation per adapter call**, all against the same isolated `AGJ_HOME` (env var **and** `agj_home` field), so state must persist across processes (like `~/.agj/state.db`). The runner resolves `$name` references from earlier results, adapters only see real ids.
+
+```json
+{"kind": "threads", "case_id": "TH-03", "mode": "mock", "workspace": "/tmp/agj-sandbox-xxxx", "agj_home": "/tmp/agj-home-xxxx",
+ "op": {"op": "new", "project": "/tmp/agj-sandbox-xxxx", "count": 2, "titles": ["figlio-1", "figlio-2"], "parent_id": "01J..."}}
+```
+
+| `op` | fields | `threads` in the response |
+|---|---|---|
+| `new` | `project`, `count`, `titles?`, `parent_id?`, `initial_prompt?` | the created threads, in order |
+| `list` | `state?` (`idle`/`active`/`archived`), `project?` | matching threads; **without `state`, archived ones are hidden** |
+| `show` | `id` | `[thread]` incl. `messages` |
+| `archive` / `restore` | `id` | `[thread]` after the change; restore of a non-archived thread = error |
+| `pin` / `rename` | `id` (+ `title`) | `[thread]` after the change |
+| `message` | `from`, `to`, `text` | (none) + `"message": {"from", "to", "text"}`; recorded in the target's `messages` |
+
+```json
+{"ok": true, "error": null,
+ "threads": [{"id": "01J9Z3...26 chars", "title": "figlio-1", "state": "idle", "project": "/tmp/agj-sandbox-xxxx",
+              "parent_id": "01J...", "pinned": false, "messages": [{"from": "01J...", "text": "ciao"}]}]}
+```
+
+- Ids are **ULIDs** (26 Crockford base32 chars). New threads are `idle` (no worker until the first message), `pinned: false`, `parent_id: null` unless given.
+- Unknown ids and illegal transitions return `"ok": false` (with `error`), never a silent success.
+- **No adapter = ❌ FAIL.** `just eval-threads`.
+
+A tiny reference adapter that passes all three suites in mock mode lives in [`tests/ref_adapter.py`](tests/ref_adapter.py) (it is the eval's own proof of satisfiability, not a contender).
+
+## 🏁 Race weights (`just race`, v0.5.0)
+
+Per suite, so the many Golden Paths cannot drown a 3-case suite. Saturating only the pre-0.5 suites now gives **45/100**.
+
+| Column | Suite | Points |
+|---|---|---:|
+| ⚡ startup | time-to-first-prompt < 1 s (over = 🚫 DQ) | 15 |
+| 🧪 mock (35) | 🚦 GP Golden Paths | 10 |
+| | 🍨 IP Instruction Paths | 5 |
+| | 🧠 MT Multi-turn memory | 5 |
+| | 🚦 LG gate-in-the-loop (scripted tool calls) | 5 |
+| | 🧵 TH Threads | 10 |
+| 🌍 live (50) | 🍨 IP with a real model | 10 |
+| | 🖥️ E2E through the REPL on a PTY | 5 |
+| | 🧠 MT with a real model | 15 |
+| | 🚦 LG: the real model's tool calls through the gate | 20 |

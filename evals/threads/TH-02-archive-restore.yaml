@@ -1,0 +1,19 @@
+id: TH-02
+title: "Lifecycle: archive hides a thread from list, restore brings it back idle"
+why: >-
+  `new -> idle <-> active -> archived -> (restore) idle`. Archived threads disappear from
+  the default list, show up with state=archived, and come back as idle on restore.
+steps:
+  - op: {op: new, project: $workspace, count: 2, titles: [tenere, archiviare]}
+    save: [keep, gone]
+    expect: {ok: true, count: 2}
+  - op: {op: archive, id: $gone}
+    expect: {ok: true, first: {id: $gone, state: archived}}
+  - op: {op: list, project: $workspace}
+    expect: {ok: true, ids_include: [$keep], ids_exclude: [$gone]}
+  - op: {op: list, project: $workspace, state: archived}
+    expect: {ok: true, ids_equal: [$gone]}
+  - op: {op: restore, id: $gone}
+    expect: {ok: true, first: {id: $gone, state: idle}}
+  - op: {op: list, project: $workspace}
+    expect: {ok: true, ids_equal: [$keep, $gone]}

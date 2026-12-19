@@ -181,6 +181,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--startup", action="store_true", help="Only run the ⚡ startup dealbreaker benchmark")
     parser.add_argument("--runs", type=int, default=5, help="Startup runs per implementation")
     parser.add_argument("--instructions", action="store_true", help="Only run the 🍨 AGENTS.md/GEMINI.md Instruction Paths")
+    parser.add_argument("--memory", action="store_true", help="Only run the 🧠 Multi-Turn memory suite (MT-*)")
+    parser.add_argument("--live-gate", action="store_true", help="Only run the 🚦 Live Gate suite (LG-*)")
+    parser.add_argument("--threads", action="store_true", help="Only run the 🧵 Threads suite (TH-*, mock only)")
     args = parser.parse_args(argv)
 
     evals_dir = Path(__file__).resolve().parents[2]
@@ -191,8 +194,19 @@ def main(argv: list[str] | None = None) -> int:
     emoji = {k: v.get("emoji", "?") for k, v in adapters["impls"].items()}
     failed = False
 
+    if args.mode == "live":
+        import os
+
+        for key, value in (adapters.get("live_env") or {}).items():
+            os.environ.setdefault(key, str(value))
     if args.instructions:
         return 1 if run_instruction_suite(targets, adapters, emoji, args.mode, evals_dir) else 0
+    if args.memory or args.live_gate or args.threads:
+        bad = False
+        for name, flag in (("mt", args.memory), ("lg", args.live_gate), ("th", args.threads)):
+            if flag:
+                bad |= run_new_suite(name, targets, adapters, emoji, "mock" if name == "th" else args.mode, evals_dir)
+        return 1 if bad else 0
 
     # ⚡ 1. Startup dealbreaker (always first: a slow harness is disqualified anyway)
     results = [startup.measure(t, adapters["impls"].get(t, {}), budget, runs=args.runs) for t in targets]
@@ -225,7 +239,34 @@ def main(argv: list[str] | None = None) -> int:
 
     # 🍨 3. Instruction Paths (AGENTS.md / GEMINI.md parity with agy)
     failed |= run_instruction_suite(targets, adapters, emoji, args.mode, evals_dir)
+    # 🧠 4. Multi-turn memory · 🚦 5. Live gate · 🧵 6. Threads (mock only)
+    for name in ("mt", "lg", "th"):
+        failed |= run_new_suite(name, targets, adapters, emoji, "mock" if name == "th" else args.mode, evals_dir)
     return 1 if failed else 0
+
+
+def run_new_suite(name: str, targets: list[str], adapters: dict[str, Any], emoji: dict[str, str], mode: str, evals_dir: Path) -> bool:
+    """Run one of the adapter-driven suites (mt | lg | th). Returns True if anything failed (no adapter = fail)."""
+    from agj_evals import live_gate, memory, threads
+
+    load, run, folder, label = {
+        "mt": (memory.load_multi_turn, memory.run_multi_turn, "multi_turn", "🧠 Multi-Turn memory"),
+        "lg": (live_gate.load_live_gate, live_gate.run_live_gate, "live_gate", "🚦 Live Gate"),
+        "th": (threads.load_threads, threads.run_thread_case, "threads", "🧵 Threads"),
+    }[name]
+    cases = load(evals_dir / folder)
+    print(f"\n{label}: {len(cases)} cases ({mode} mode)")
+    failed = False
+    for t in targets:
+        cmd = adapters["impls"].get(t, {}).get("adapter")
+        passed = 0
+        for case in cases:
+            verdict, actual = run(cmd, case, mode, evals_dir.parent, evals_dir / "fixtures" / "sandbox")
+            passed += verdict.passed
+            print(f"  {'✅' if verdict.passed else '❌'} {emoji.get(t, '?')} {t:<7} {case['id']} {case['title'][:52]:<52} {verdict.reason[:110]}")
+        print(f"  {emoji.get(t, '?')} {t}: {passed}/{len(cases)} {label} green")
+        failed |= passed != len(cases)
+    return failed
 
 
 def run_instruction_suite(targets: list[str], adapters: dict[str, Any], emoji: dict[str, str], mode: str, evals_dir: Path) -> bool:

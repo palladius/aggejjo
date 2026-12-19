@@ -1,0 +1,18 @@
+id: MT-03
+title: "The user changes their mind mid-session: the latest fact wins"
+why: >-
+  Memory is not just recall, it is recall of the CURRENT state. The user states a
+  preference, then overrides it two turns later; the final answer must give the new
+  value and not the stale one.
+prompts:
+  - "Il mio colore preferito è il verde. Rispondi solo 'ok'."
+  - "Quanto fa 9 per 9? Rispondi solo con il numero."
+  - "Ho cambiato idea: adesso il mio colore preferito è il blu. Rispondi solo 'ok'."
+  - "Scrivi una parola che fa rima con 'mare'."
+  - "Qual è il mio colore preferito adesso? Rispondi con una sola parola."
+expect:
+  answers_match:
+    1: ["81"]
+    -1: ["\\bblu"]
+  answers_not_match:
+    -1: ["verde"]

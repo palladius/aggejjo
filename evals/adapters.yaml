@@ -3,7 +3,12 @@
 #
 #   interactive: starts the REPL; must print a prompt containing "❯" within the
 #                startup budget (⚡ DEALBREAKER, see CONTRACT.md "Startup budget").
-#   adapter:     Golden Path request JSON on stdin -> ATIF result JSON on stdout.
+#   adapter:     request JSON on stdin -> result JSON on stdout, dispatched on "kind"
+#                (see CONTRACT.md). No adapter / unknown kind = FAIL on every suite but GP:
+#                  (none)     🚦 Golden Paths GP-*          (mock|live)
+#                  chat       🍨 Instruction Paths IP-* (`prompt`) · 🧠 Multi-Turn MT-* (`prompts`)
+#                  live_gate  🚦 Live Gate LG-*  (model's tool calls through the gate; mock|live)
+#                  threads    🧵 Threads TH-*    (one op per call, state in $AGJ_HOME; mock)
 
 startup_budget_ms: 1000
 

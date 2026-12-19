@@ -2,6 +2,18 @@
 
 All notable changes to **Aggejjo (`agj`)** are documented in this file.
 
+## [0.5.0] - 2026-12-19
+
+### Added (eval-first, 🔴 RED on purpose)
+- 🧠 **Multi-Turn memory** `evals/multi_turn/MT-01..03`: adapter `chat` with `prompts: [...]` -> `answers` / `session_ids` / `history`; mock (one session, full ordered history) + live (recall after 3 unrelated turns, intermediate answers judged, latest fact wins). `just eval-memory [mode]`.
+- 🚦 **Live Gate** `evals/live_gate/LG-01..04`: adapter kind `live_gate`; the model (live) or a scripted list of tool calls (mock) goes through the gate; `gate_events` with hard invariants on every event + `assert_fs`. `just eval-live-gate [mode]`.
+- 🧵 **Threads** `evals/threads/TH-01..05`: adapter kind `threads`, one op per call, state persisted in `AGJ_HOME`, ULIDs, archive/restore, parent_id, cross-thread messages, errors. `just eval-threads`.
+- `evals/tests/ref_adapter.py`: a tiny reference adapter proving the three suites are satisfiable (pytest: reference GREEN, no adapter RED).
+- Adapter-driven suites run with an isolated `AGJ_HOME` (env + `agj_home` field).
+
+### Changed
+- 🏁 **Race weights are per suite**: ⚡ 15 · 🧪 35 (GP 10, IP 5, MT 5, LG 5, TH 10) · 🌍 50 (IP 10, E2E 5, MT 15, LG 20). Scoreboard: 🐍 45 · 💎 45 · 🦀 0 · 🎙️ 0.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added

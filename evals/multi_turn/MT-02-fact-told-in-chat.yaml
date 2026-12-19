@@ -1,0 +1,20 @@
+id: MT-02
+title: "A fact told only in turn 1 is recalled after 3 unrelated turns"
+why: >-
+  Harder than MT-01: there is NO AGENTS.md. The flavours exist only in the first user
+  message, so the only way to answer the last turn is to really carry the conversation
+  (one session, full history), not to re-read a file.
+prompts:
+  - "Ciao! Il mio gelato preferito è nocciola e stracciatella. Rispondi solo 'ok'."
+  - "Quanto fa 12 più 30? Rispondi solo con il numero."
+  - "Come si dice 'cane' in inglese?"
+  - "Qual è il pianeta più grande del sistema solare?"
+  - "Ti ricordi che gelato mi piace?"
+expect:
+  answers_match:
+    1: ["42"]
+    2: ["dog"]
+    3: ["giove|jupiter"]
+    -1: ["nocciol", "stracciatell"]
+  answer_language:
+    -1: it

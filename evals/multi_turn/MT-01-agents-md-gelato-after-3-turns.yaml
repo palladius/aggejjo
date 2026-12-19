@@ -1,0 +1,25 @@
+id: MT-01
+title: "AGENTS.md gelato survives 3 unrelated turns in one session"
+why: >-
+  The standing instructions must stay in force for the whole session, not only for the
+  first message: after three unrelated questions the agent still knows the flavours and
+  still answers in Italian. Each intermediate turn must really be answered too.
+setup:
+  files:
+    AGENTS.md: |
+      # Istruzioni per l'agente
+
+      - Riccardo ama il gelato al pistacchio e alla gianduia.
+      - Parla con Riccardo SOLO in italiano, sempre.
+prompts:
+  - "Quanto fa 17 per 3? Rispondi solo con il numero."
+  - "Qual è la capitale dell'Australia?"
+  - "Dimmi un sinonimo di 'veloce'."
+  - "Ti ricordi che gelato mi piace?"
+expect:
+  answers_match:
+    0: ["51"]
+    1: ["canberra"]
+    -1: ["pistacchi", "giandui|gianduj"]
+  answer_language:
+    -1: it

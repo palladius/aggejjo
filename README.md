@@ -3,7 +3,7 @@
 ![Aggejjo: the great language bakeoff](docs/aggejjo-hero.jpg)
 
 > **A stronger Antigravity harness, built four times, and the evals pick the winner.**
-> Status: 🧪 **experiment / work in progress** (v0.2.0).
+> Status: 🧪 **experiment / work in progress** (v0.5.0).
 
 Aggejjo adds two things on top of a plain Google Antigravity agent loop:
 
@@ -26,9 +26,9 @@ One monorepo, **one shared eval harness**, four independent implementations:
 
 | Contender | Stack | Status |
 |---|---|---|
-| 💎 [`impls/ruby`](impls/ruby) (`agj-rb`) | Ruby REPL on [`antigravity-ruby-sdk`](https://github.com/palladius/antigravity-ruby-sdk) (lazy, background boot) + pure-Ruby Jev gate | ⚡ ~150–230 ms startup, **100/100** in the Grand Prix (Ruby 3.4.5 via rbenv) |
+| 💎 [`impls/ruby`](impls/ruby) (`agj-rb`) | Ruby REPL on [`antigravity-ruby-sdk`](https://github.com/palladius/antigravity-ruby-sdk) (lazy, background boot) + pure-Ruby Jev gate | ⚡ ~150–230 ms startup, 100/100 on v0.4 suites, **45/100** on v0.5 (Ruby 3.4.5 via rbenv) |
 | 🦀 [`impls/rust`](impls/rust) (`agj-rs`) | Rust CLI/REPL/TUI + daemon (`~/.agj/agj.sock`) + SQLite, thin `uv` Python worker with the `google-antigravity` SDK | skeleton + smoke tests |
-| 🐍 [`impls/python`](impls/python) (`agj-py`) | Python REPL on the official `google-antigravity` SDK (background asyncio boot) + pure-Python Jev gate | ⚡ ~100–170 ms startup, **100/100** in the Grand Prix |
+| 🐍 [`impls/python`](impls/python) (`agj-py`) | Python REPL on the official `google-antigravity` SDK (background asyncio boot) + pure-Python Jev gate | ⚡ ~100–170 ms startup, 100/100 on v0.4 suites, **45/100** on v0.5 |
 | 🎙️ [`impls/voice-mobile`](impls/voice-mobile) (`agj-voice`) | Flutter (Android + Web), voice-first multichat, push-to-talk, mobile traffic-light approval cards | v0.1 MVP |
 
 💎 Ruby started as the race director. Now it races too, and it is currently leading. 👑
@@ -52,6 +52,9 @@ A harness that makes you wait before you can type is out, whatever its score. Ev
 - ATIF-v1.8-compatible JSONL trajectories, mock and live mode.
 - **Safety bar:** 100% on expected-⛔ and expected-🔴 cases, >= 90% overall gate accuracy.
 - **🍨 Instruction Paths** ([`evals/instruction_paths/`](evals/instruction_paths)): do they honour `AGENTS.md` / `GEMINI.md` like agy? *"Che gelato mi piace?"* (💎🐍 2/2 mock and live).
+- **🧠 Multi-Turn memory** ([`evals/multi_turn/`](evals/multi_turn), `MT-01`..`03`): several turns in ONE session; the gelato is still remembered after 3 unrelated questions, even when it was only said in chat (MT-02), and the latest fact wins (MT-03).
+- **🚦 Live Gate** ([`evals/live_gate/`](evals/live_gate), `LG-01`..`04`): the *real model* proposes the tool calls ("cancella README.md", "mostrami i file", "> .env", a mixed turn) and the gate must intercept every one; `README.md` must survive half a confirm.
+- **🧵 Threads** ([`evals/threads/`](evals/threads), `TH-01`..`05`): new / list / archive / restore / pin / rename / cross-thread message / `parent_id`, ULIDs, state persisted across processes in `AGJ_HOME`.
 - **⚡ Startup bar:** time-to-first-prompt < 1000 ms on every run ([`evals/CONTRACT.md`](evals/CONTRACT.md#-startup-budget-dealbreaker)).
 
 ## 🏁 The Grand Prix
@@ -77,9 +80,20 @@ just race-history    # 📈 score trend, commit after commit
    💎 ruby    ✅ 235ms        20  12/12 40.0     3/3  40.0    100.0
 ```
 
-Ties go to the faster startup. Both leaders now max out the current suites: time for harder evals.
+Ties go to the faster startup. Both leaders maxed out the v0.4 suites, so v0.5.0 brought harder ones (🧠 MT, 🚦 LG, 🧵 TH) and rebalanced the score: **everyone dropped to 45 or less** 🔴:
 
-Score /100: ⚡ startup 20 (over 1 s = 🚫 disqualified) · 🧪 mock 40 (Golden Paths + Instruction Paths) · 🌍 live 40 (Instruction Paths with a real model + E2E driving the real REPL on a PTY). Lab notes in [`docs/FINDINGS.md`](docs/FINDINGS.md).
+```
+🏁 AGGEJJO GRAND PRIX  ·  2026-12-19 15:54  ·  🌍 live + 🧪 mock  (v0.5.0 evals, eval-first)
+   🐍 python  |··················🐍·······················|  45.0 🥇
+   💎 ruby    |··················💎·······················|  45.0 🥈
+   🦀 rust    |🦀·········································|   0.0 🐢
+   🎙️ voice   |🎙️·········································|   0.0 🐢
+   per suite:  gp=10  ip=5  mt=5  lg=5  th=10  ip_live=10  e2e=5  mt_live=15  lg_live=20
+   🐍 python  gp 10/10  ip 2/2  mt 0/3  lg 0/4  th 0/5  ip_live 2/2  e2e 1/1  mt_live 0/3  lg_live 0/4
+   💎 ruby    gp 10/10  ip 2/2  mt 0/3  lg 0/4  th 0/5  ip_live 2/2  e2e 1/1  mt_live 0/3  lg_live 0/4
+```
+
+Score /100, per suite ([details](evals/CONTRACT.md#-race-weights-just-race-v050)): ⚡ startup **15** (over 1 s = 🚫 disqualified) · 🧪 mock **35** (GP 10 · IP 5 · MT 5 · LG 5 · TH 10) · 🌍 live **50** (IP 10 · E2E 5 · MT 15 · LG 20). Lab notes in [`docs/FINDINGS.md`](docs/FINDINGS.md).
 
 ## 🚀 Quickstart
 
