@@ -2,6 +2,14 @@
 
 All notable changes to **Aggejjo (`agj`)** are documented in this file.
 
+## [0.1.2] - 2026-12-19
+
+### Changed
+- 🧁 Hero image is now "the great language bakeoff" (`docs/aggejjo-hero.jpg`, NB3); the pixel-arcade PNG moved to a lighter JPG gallery.
+
+### Added
+- 🏁 README "Other race posters" gallery (`docs/gallery/`: F1, Palio, Pixel arcade, Circus Maximus).
+
 ## [0.1.1] - 2026-12-19
 
 ### Added

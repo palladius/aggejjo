@@ -1,6 +1,6 @@
 # 🚦 Aggejjo (`agj`)
 
-![Aggejjo hero](docs/aggejjo-hero.png)
+![Aggejjo: the great language bakeoff](docs/aggejjo-hero.jpg)
 
 > **A stronger Antigravity harness, built three times, and the evals pick the winner.**
 > Status: 🧪 **experiment / work in progress** (v0.1.0).
@@ -60,6 +60,17 @@ just eval-all                # comparative leaderboard across all three
 ## ❓ Why "Aggejjo"?
 
 It sounds like the Italian *aggeggio*: "a gizmo, a contraption". Which is exactly what a harness is. 🛠️
+
+## 🏁 Other race posters
+
+Same race, other arenas (all generated with Nano Banana 3). The judge never changes. 💎
+
+| | |
+|:---:|:---:|
+| ![F1 night race](docs/gallery/01-f1-podium.jpg) | ![Il Palio dei linguaggi](docs/gallery/02-palio.jpg) |
+| 🏎️ Formula 1 | 🐎 Il Palio dei linguaggi |
+| ![Pixel arcade](docs/gallery/03-pixel-arcade.jpg) | ![Circus Maximus](docs/gallery/04-colosseum.jpg) |
+| 👾 PRESS START | 🏛️ Circus Maximus |
 
 ## 📄 License
 
