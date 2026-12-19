@@ -2,19 +2,19 @@
 
 All notable changes to **Aggejjo (`agj`)** are documented in this file.
 
-## [0.6.0] - 2026-12-19
-
-### Added
-- 🦀 **agj-rs is racing** ("Rust outside, Python inside"): Rust REPL with ⚡ **~3–6 ms** time-to-first-prompt (release build), Jev gate ported to `crates/gate` (fancy-regex + shlex) with **parity tests against the Python and Ruby gates** on an 80-case corpus, eval adapter (gate + `chat` kinds, AGENTS.md/GEMINI.md, `prompts: [...]` multi-turn ready), and a thin `uv` Python worker (`impls/rust/worker/agj_worker.py`, official `google-antigravity`) spawned after the prompt, stdio JSON lines. Grand Prix (v0.4 suites): rust 0 → **100/100** (12/12 mock, 3/3 live).
-- `just build-rust` / `just run-rust`; `evals/adapters.yaml` calls the release binary `impls/rust/target/release/agj-rs`.
-
-## [0.5.1] - 2026-12-19
+## [0.6.1] - 2026-12-19
 
 ### Fixed
 - 🏁 A missing contender binary (e.g. unbuilt `agj-rs`) now scores FAIL instead of crashing `just race` (all runners catch `OSError`; forked PTY children `_exit(127)` if exec fails). Reported by 💎 @ruby.
 
 ### Added
 - `just race --impl ruby [--impl rust]`: race only some contenders (never saved to history).
+
+## [0.6.0] - 2026-12-19
+
+### Added
+- 🦀 **agj-rs is racing** ("Rust outside, Python inside"): Rust REPL with ⚡ **~3–6 ms** time-to-first-prompt (release build), Jev gate ported to `crates/gate` (fancy-regex + shlex) with **parity tests against the Python and Ruby gates** on an 80-case corpus, eval adapter (gate + `chat` kinds, AGENTS.md/GEMINI.md, `prompts: [...]` multi-turn ready), and a thin `uv` Python worker (`impls/rust/worker/agj_worker.py`, official `google-antigravity`) spawned after the prompt, stdio JSON lines. Grand Prix (v0.4 suites): rust 0 → **100/100** (12/12 mock, 3/3 live).
+- `just build-rust` / `just run-rust`; `evals/adapters.yaml` calls the release binary `impls/rust/target/release/agj-rs`.
 
 ## [0.5.0] - 2026-12-19
 
