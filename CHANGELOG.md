@@ -2,10 +2,23 @@
 
 All notable changes to **Aggejjo (`agj`)** are documented in this file.
 
+## [0.7.0] - 2026-12-19
+
+### Added
+- 💎 **agj-rb 0.2.0: the v0.5 suites, mock 12/12 GREEN** (🧠 MT 3/3, 🚦 LG 4/4, 🧵 TH 5/5; GP 10/10, IP 2/2 kept).
+  - 🧵 Programmable threads (`lib/agj_rb/threads.rb`): ULID ids, `new -n 1..5` with `parent_id`, list (archived hidden, 📌 first), show, archive, restore (non-archived = error), pin, rename, cross-thread inbox, agy-layout transcript per thread, persisted in `$AGJ_HOME/threads.json` (flock + atomic writes). CLI `agj-rb threads …`, REPL `/threads /new [n] /switch /archive /msg /inbox` (one conversation per thread; the thread is created on the first message, so `/quit` leaves nothing behind).
+  - 🎟️ "Always allow" grants persisted with agy parity (`config/config.json` → `userSettings.globalPermissionGrants.allow`, `config/projects/<uuid>.json`); guardrails refuse `rm`, `git rm`, `dd`, `$(…)`, `xargs`, `sh -c`. CLI `agj-rb grants ls|add|rm`.
+  - 🙋 One approval modal for humans and evals (`lib/agj_rb/approval.rb`): 🟠 `[1] Allow once [2] Always allow "command(…)" [3] Deny`, 🔴 `[1] Allow [2] Deny` then type the target; default Deny.
+  - 🪝 `GateHook`: ONE pre-tool-call hook for SDK custom tools, harness built-ins (`create_file`, `list_directory`, `run_command`, … mapped to the gate's vocabulary) and the `live_gate` mock; every call becomes a `gate_events` entry. agj custom tools (`run_command`, `write_file`, `thread_*`) report `executed` after running.
+  - 📥 `agj-rb import agy [--dry-run] [--allow]`: reads `~/.gemini/config`, never writes there; `--dry-run` writes nothing at all.
+  - 🧠 Multi-turn: one SDK conversation per backend; adapter `chat` + `prompts` returns `answers`, `session_ids`, `history`.
+
+### Changed
+- 🚦 Ruby gate (per evals ruling #13): deleting a git-tracked file is a deterministic 🔴 (`delete-tracked`), even with Jev down; `unlink` is destructive; destructive commands are found in every `&&`/`;`/`|` segment; with no Jev verdict, a NEW file inside the project is 🟢 `new-file-in-project` (overwrites stay fail-closed 🟠); SPEC thread-tool lights (`thread_list` ⚪, `thread_open` 🟢/🟡, `thread_archive` 🟢 this / 🟠 other, `thread_message` 🟠).
+
 ## [0.6.1] - 2026-12-19
 
 ### Fixed
-- 🍨🧠 `looks_italian` false negative on short replies (*"Sì, nocciola e stracciatella!"*): <= 8 words pass with >= 1 Italian and 0 English function words. Reported by 🐍 @python (MT-02 live).
 - 🏁 A missing contender binary (e.g. unbuilt `agj-rs`) now scores FAIL instead of crashing `just race` (all runners catch `OSError`; forked PTY children `_exit(127)` if exec fails). Reported by 💎 @ruby.
 
 ### Added

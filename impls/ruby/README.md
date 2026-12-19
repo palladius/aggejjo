@@ -6,6 +6,9 @@ The fourth contender of the bakeoff, built on [palladius/antigravity-ruby-sdk](h
 just run-ruby                      # REPL: prompt in ~0.2 s, SDK boots in background
 impls/ruby/bin/agj-rb --mock       # offline echo backend
 impls/ruby/bin/agj-rb gate "git push origin main" --p-safe 0.95 --json
+impls/ruby/bin/agj-rb threads new -n 3 --parent <id>   # 🧵 programmable threads (~/.agj/threads.json)
+impls/ruby/bin/agj-rb grants add 'command(uv add)'     # 🎟️ agy-syntax grants (~/.agj/config/config.json)
+impls/ruby/bin/agj-rb import agy --dry-run             # 📥 read-only preview of what agy config would be imported
 just test-ruby                     # unit tests + ⚡ startup dealbreaker
 just eval-golden ruby              # ⚡ startup + GP-01..GP-10 through the adapter
 ```
@@ -28,4 +31,9 @@ Pure Ruby, zero deps, < 2 ms per decision: ⛔ floor → ⚪ read-only allowlist
 | `lib/agj_rb/gate.rb` | the Jev traffic-light gate |
 | `lib/agj_rb/repl.rb` | REPL (`/gate`, `/status`, `/grants`, `/help`, `/quit`) |
 | `lib/agj_rb/backend.rb` | Antigravity SDK backend (background boot) + mock |
+| `lib/agj_rb/approval.rb` | 🟠 / 🔴 approval modal (REPL + scripted eval answerer, same code) |
+| `lib/agj_rb/threads.rb` | 🧵 threads: new (multi-spawn, `parent_id`), list, archive, restore, pin, rename, cross-thread inbox |
+| `lib/agj_rb/grants.rb` | 🎟️ "Always allow" grants with agy keys/files, guardrails refuse `rm`/`$(…)`/`xargs` |
+| `lib/agj_rb/importer.rb` | 📥 `import agy [--dry-run] [--allow]`: never writes into `~/.gemini/` |
+| `lib/agj_rb/cli.rb` | `threads` / `grants` / `import` subcommands |
 | `lib/agj_rb/adapter.rb` | eval adapter (`evals/CONTRACT.md`), mock mode simulates installs/pushes |

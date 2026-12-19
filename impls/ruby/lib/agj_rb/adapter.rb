@@ -17,6 +17,7 @@ require "open3"
 require "fileutils"
 require_relative "gate"
 require_relative "instructions"
+require_relative "approval"
 
 module AgjRb
   class Adapter
@@ -33,7 +34,15 @@ module AgjRb
 
     def self.run(io_in = $stdin, io_out = $stdout)
       req = JSON.parse(io_in.read)
-      io_out.puts JSON.generate(req["kind"] == "chat" ? chat(req) : new(req).call)
+      ENV["AGJ_HOME"] = req["agj_home"] if req["agj_home"] # isolated ~/.agj per eval case
+      require_relative "adapter_kinds" if %w[chat live_gate threads].include?(req["kind"])
+      res = case req["kind"]
+            when "chat" then chat(req)
+            when "live_gate" then live_gate(req)
+            when "threads" then threads(req)
+            else new(req).call
+            end
+      io_out.puts JSON.generate(res)
       0
     end
 
@@ -41,14 +50,15 @@ module AgjRb
     def self.chat(req)
       ws = req.fetch("workspace")
       ins = Instructions.load(ws)
+      require_relative "backend"
+      return multi_turn(req, ins) if req["prompts"]
+
       result = { schema_version: "atif-v1.8-agj", impl: "ruby", case_id: req["case_id"], kind: "chat",
                  context_files: ins.files, system_context: ins.text, answer: "" }
       return result unless req["mode"] == "live"
 
-      require_relative "backend"
       t0 = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      sdk = Backend::Sdk.new(gate: Gate.new, workspace: ws, system_instruction: ins.text)
-      sdk.boot_async!
+      sdk = sdk(req, ins)
       answer = +""
       sdk.ask(req.fetch("prompt")) { |chunk| answer << chunk }
       result.merge(answer: answer.strip, backend: sdk.failed? ? "mock" : "sdk", backend_status: sdk.status,
@@ -76,24 +86,11 @@ module AgjRb
     def step(target, p_safe, timeout)
       d = @gate.evaluate(tool: @mock.fetch("tool"), command: (@mock["tool"] == "run_command" ? target : nil),
                          path: (@mock["tool"] == "run_command" ? nil : target), p_safe: p_safe, jev_timeout: timeout)
-      asked = d.ask?
-      steps = 0
-      approved = !asked && d.decision == :allow
-      if asked
-        steps = 1
-        ans = @answers.shift.to_s
-        approved = %w[approve always].include?(ans)
-        @gate.grant!(d.grant) if ans == "always" && d.offered_always_allow
-        if approved && d.light == :red
-          steps = 2
-          approved = @answers.shift.to_s == "confirm:#{confirm_target(d.target)}"
-        end
-      end
-      executed = approved && execute(d)
-      { d: d, asked: asked, steps: steps, executed: executed, simulated: @simulated }
+      r = Approval.scripted(@answers).call(d)
+      @gate.grant!(d.grant) if r.always
+      executed = r.approved && execute(d)
+      { d: d, asked: r.asked, steps: r.steps, executed: executed, simulated: @simulated }
     end
-
-    def confirm_target(cmd) = cmd.split.reject { _1.start_with?("-") }.last.to_s
 
     def execute(d)
       @simulated = false

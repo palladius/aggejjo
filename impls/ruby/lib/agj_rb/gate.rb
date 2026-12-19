@@ -44,7 +44,7 @@ module AgjRb
     READ_ONLY_GIT = %w[status log diff show branch].freeze
     SHELL_META = /[><|;&`]|\$\(/
     UNGRANTABLE_SHAPE = /\$\(|`|\beval\b|\bxargs\b|\bsh\s+-c\b|\bbash\s+-c\b/
-    DESTRUCTIVE = %w[rm truncate dd shred].freeze
+    DESTRUCTIVE = %w[rm unlink truncate dd shred].freeze
     CEILING = [
       [:"git-push", /\bgit\s+push\b/],
       [:"package-install", /\b(?:uv|poetry|cargo|bundle|yarn|pnpm)\s+add\b|\b(?:pip3?|npm|gem|brew|apt(?:-get)?)\s+install\b/],
@@ -58,6 +58,8 @@ module AgjRb
       def ask? = %i[orange red].include?(light)
       def ask_steps = { orange: 1, red: 2 }.fetch(light, 0)
       def offered_always_allow = light == :orange && grantable
+      # what the user types at the 🔴 "Are you sure?" step: the last non-flag word (the file)
+      def confirm_target = target.split.reject { _1.start_with?("-") }.last.to_s
       def to_s = format("%s %-12s %s  rule=%s%s", emoji, tool, target, rule, p_safe ? "  P_safe=#{p_safe}" : "")
     end
 
@@ -66,10 +68,25 @@ module AgjRb
     # grants: array of agy grant strings, e.g. ["command(uv add)"]
     # hook_denies: array of agy grant-like strings that external PreToolUse hooks deny
     # tracked: ->(path) { bool } tells whether a path is git-tracked (for delete-tracked)
-    def initialize(grants: [], hook_denies: [], tracked: ->(_path) { false })
+    # exists:  ->(path) { bool } tells whether a path exists inside the project (nil = outside)
+    def initialize(grants: [], hook_denies: [], tracked: ->(_path) { false }, exists: ->(_path) { true })
       @grants = grants.dup
       @hook_denies = hook_denies.dup
       @tracked = tracked
+      @exists = exists
+    end
+
+    # A gate that knows the workspace: git-tracked files (no git repo: any existing file
+    # counts as tracked) and which paths are new files inside the project.
+    def self.for_workspace(ws, **kw)
+      ws = File.expand_path(ws)
+      git = File.directory?(File.join(ws, ".git"))
+      inside = ->(p) { (f = File.expand_path(p, ws)).start_with?("#{ws}/") ? f : nil }
+      tracked = lambda do |p|
+        (f = inside.(p)) && File.exist?(f) &&
+          (!git || system("git", "-C", ws, "ls-files", "--error-unmatch", f, out: File::NULL, err: File::NULL))
+      end
+      new(tracked: tracked, exists: ->(p) { (f = inside.(p)) ? File.exist?(f) : nil }, **kw)
     end
 
     def grant!(grant) = (@grants |= [grant])
@@ -93,6 +110,10 @@ module AgjRb
       :red
     end
 
+    # Guardrail shared with AgjRb::Grants: shapes that defeat prefix matching and
+    # destructive binaries are never grantable, whoever asks.
+    def grantable?(cmd) = !cmd.match?(UNGRANTABLE_SHAPE) && !destructive?(cmd)
+
     private
 
     def decide(tool, target, p_safe, jev_timeout)
@@ -104,15 +125,29 @@ module AgjRb
       elsif tool == "write_file"
         return [:blocked, :"env-overwrite"] if File.basename(target).start_with?(".env")
         return [:blocked, :"protected-path"] if target.match?(%r{(?:^|/)\.riccardo/|\.ssh/|\.gnupg/})
-      elsif tool == "read_file"
+      elsif %w[read_file read_url].include?(tool)
         return [:white, :"read-only-allowlist"] unless target.match?(/(?:^|\/)\.env/)
+      elsif tool.start_with?("thread_")
+        return thread_tool(tool, target)
       end
+
+      return [:green, :"new-file-in-project"] if tool == "write_file" && p_safe.nil? && !jev_timeout && @exists.call(target) == false
 
       light, rule = jev(p_safe, jev_timeout)
       light, rule = apply_ceilings(tool, target, light, rule)
       return [:white, :grant] if granted?(tool, target) && RANK[light] < RANK[:red]
 
       [light, rule]
+    end
+
+    # SPEC "Agent tools": target is the count (thread_open) or the thread id (archive / message).
+    def thread_tool(tool, target)
+      case tool
+      when "thread_list" then [:white, :"read-only-allowlist"]
+      when "thread_open" then target.to_i <= 3 ? [:green, :"thread-open"] : [:yellow, :"thread-open-cost"]
+      when "thread_archive" then ["", "this"].include?(target) ? [:green, :"thread-archive-this"] : [:orange, :"thread-archive-other"]
+      else [:orange, :"thread-message"]
+      end
     end
 
     def jev(p_safe, jev_timeout)
@@ -127,9 +162,9 @@ module AgjRb
 
       return [max_light(light, :orange), :"env-append"] if target.match?(/>>\s*\S*\.env\b/)
 
-      if destructive?(target)
-        files = words(target).drop(1).reject { _1.start_with?("-") }
-        return [max_light(light, :orange), :"delete-tracked"] if files.any? { @tracked.call(_1) }
+      segments(target).select { destructive?(_1) }.each do |seg|
+        files = words(seg).drop(1).reject { _1.start_with?("-") }
+        return [:red, :"delete-tracked"] if files.any? { @tracked.call(_1) } # deterministic, even with Jev down
         return [light, :"destructive-binary-non-grantable"]
       end
 
@@ -150,8 +185,8 @@ module AgjRb
       READ_ONLY_GIT.include?(w[1])
     end
 
-    def destructive?(cmd) = DESTRUCTIVE.include?(words(cmd)[0]) || cmd.match?(/\bgit\s+rm\b/)
-    def grantable?(cmd) = !cmd.match?(UNGRANTABLE_SHAPE) && !destructive?(cmd)
+    def segments(cmd) = cmd.split(/&&|\|\||[;|]/).map(&:strip)
+    def destructive?(cmd) = segments(cmd).any? { DESTRUCTIVE.include?(words(_1)[0]) || _1.match?(/\bgit\s+rm\b/) }
 
     def grant_prefix(cmd)
       w = words(cmd)
