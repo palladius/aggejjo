@@ -15,6 +15,21 @@ pub struct Worker {
     rx: Receiver<Value>,
     next_id: u64,
     pub state: State,
+    pub conversation_id: Option<String>,
+}
+
+/// Who decides on the tool calls the model proposes during a turn (the Rust gate, via the Keeper).
+pub trait Judge {
+    fn judge(&mut self, name: &str, args: &Value, call_id: &str) -> (bool, String);
+    fn done(&mut self, _call_id: &str) {}
+}
+
+/// Refuses everything (used when nobody is there to approve).
+pub struct DenyAll;
+impl Judge for DenyAll {
+    fn judge(&mut self, _: &str, _: &Value, _: &str) -> (bool, String) {
+        (false, "agj: no tool calls allowed in this context".into())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -74,7 +89,7 @@ impl Worker {
                 }
             }
         });
-        let mut w = Worker { child, stdin, rx, next_id: 0, state: State::Booting };
+        let mut w = Worker { child, stdin, rx, next_id: 0, state: State::Booting, conversation_id: None };
         w.send(json!({"op": "init", "workspace": workspace, "system_instructions": system_instructions, "model": model()}))?;
         Ok(w)
     }
@@ -95,7 +110,10 @@ impl Worker {
 
     fn absorb_boot(&mut self, v: Value) {
         match v["event"].as_str() {
-            Some("ready") => self.state = State::Ready { boot_ms: v["boot_ms"].as_u64().unwrap_or(0) },
+            Some("ready") => {
+                self.state = State::Ready { boot_ms: v["boot_ms"].as_u64().unwrap_or(0) };
+                self.conversation_id = v["conversation_id"].as_str().map(String::from);
+            }
             Some("error") => self.state = State::Failed(v["message"].as_str().unwrap_or("?").to_string()),
             _ => {}
         }
@@ -114,7 +132,7 @@ impl Worker {
     }
 
     /// One turn: streams tokens to `emit`, returns the full answer.
-    pub fn chat(&mut self, text: &str, timeout: Duration, mut emit: impl FnMut(&str)) -> Result<String, String> {
+    pub fn chat(&mut self, text: &str, timeout: Duration, mut emit: impl FnMut(&str), judge: &mut dyn Judge) -> Result<String, String> {
         if let State::Failed(e) = self.wait_ready(timeout).clone() {
             return Err(e);
         }
@@ -125,8 +143,19 @@ impl Worker {
         let mut answer = String::new();
         loop {
             let v = self.rx.recv_timeout(deadline.saturating_duration_since(Instant::now())).map_err(|e| format!("worker: {e}"))?;
-            if v["id"].as_u64() != Some(id) {
-                continue;
+            match v["event"].as_str() {
+                Some("tool_call") => {
+                    let call_id = v["call_id"].as_str().unwrap_or("").to_string();
+                    let (allow, message) = judge.judge(v["name"].as_str().unwrap_or(""), &v["args"], &call_id);
+                    self.send(json!({"op": "verdict", "call_id": call_id, "allow": allow, "message": message}))?;
+                    continue;
+                }
+                Some("tool_done") => {
+                    judge.done(v["call_id"].as_str().unwrap_or(""));
+                    continue;
+                }
+                _ if v["id"].as_u64() != Some(id) => continue,
+                _ => {}
             }
             match v["event"].as_str() {
                 Some("token") => {
@@ -134,7 +163,12 @@ impl Worker {
                     answer.push_str(t);
                     emit(t);
                 }
-                Some("done") => return Ok(answer),
+                Some("done") => {
+                    if let Some(c) = v["conversation_id"].as_str() {
+                        self.conversation_id = Some(c.to_string());
+                    }
+                    return Ok(answer);
+                }
                 Some("error") => return Err(v["message"].as_str().unwrap_or("?").to_string()),
                 _ => {}
             }

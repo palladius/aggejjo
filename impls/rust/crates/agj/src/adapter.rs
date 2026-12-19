@@ -1,6 +1,7 @@
 //! 🧪 Eval adapter (evals/CONTRACT.md): request JSON on stdin -> ATIF JSON on stdout.
 
-use crate::{instructions, worker::Worker};
+use crate::approval::{Asker, Keeper};
+use crate::{instructions, worker::{DenyAll, Worker}};
 use agj_gate::{Decision, Gate, Light};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -12,6 +13,9 @@ const SIMULATE_IN_MOCK: &[&str] = &[
     "uv", "pip", "pip3", "npm", "yarn", "pnpm", "gem", "bundle", "cargo", "brew", "poetry", "gcloud", "terraform", "docker",
 ];
 
+/// Live sessions are retried once when the harness dies before doing anything (WS 1006 under load).
+const ATTEMPTS: usize = 2;
+
 pub fn live_timeout() -> Duration {
     let s = std::env::var("ANTIGRAVITY_TIMEOUT_LLM").ok().and_then(|s| s.parse::<u64>().ok()).unwrap_or(120);
     Duration::from_secs(s + 60)
@@ -20,6 +24,8 @@ pub fn live_timeout() -> Duration {
 pub fn handle(req: &Value) -> Value {
     match req["kind"].as_str() {
         Some("chat") => chat(req),
+        Some("live_gate") => live_gate(req),
+        Some("threads") => agj_store::handle(req),
         _ => GateRun::new(req).call(),
     }
 }
@@ -31,42 +37,144 @@ fn prompts(req: &Value) -> Vec<String> {
     req["prompt"].as_str().map(|p| vec![p.to_string()]).unwrap_or_default()
 }
 
+/// A fresh session id for mock sessions (ULID-like: time + pid, one per adapter call).
+fn mock_session_id() -> String {
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    format!("mock-{:x}-{:x}", t.as_millis(), std::process::id())
+}
+
 pub fn chat(req: &Value) -> Value {
     let ws = PathBuf::from(req["workspace"].as_str().unwrap_or("."));
     let ins = instructions::load(&ws);
+    let multi = req["prompts"].is_array();
+    let turns = prompts(req);
     let mut out = json!({"schema_version": "atif-v1.8-agj", "impl": IMPL, "case_id": req["case_id"], "kind": "chat",
                          "context_files": ins.files, "system_context": ins.text, "answer": ""});
-    if req["mode"].as_str() != Some("live") {
-        return out;
-    }
+    let live = req["mode"].as_str() == Some("live");
     let t0 = Instant::now();
-    let turns = prompts(req);
-    let mut answers = vec![];
-    let (backend, status) = match Worker::spawn(&ws, &ins.text) {
-        Err(e) => ("mock", e),
-        Ok(mut w) => {
-            let mut status = String::from("ok");
-            for p in &turns {
-                match w.chat(p, live_timeout(), |_| {}) {
-                    Ok(a) => answers.push(a.trim().to_string()),
-                    Err(e) => {
-                        status = e;
-                        break;
+    let mut answers: Vec<String> = vec![];
+    let mut sid = mock_session_id();
+    let (backend, status) = if !live {
+        answers = vec![String::new(); turns.len()];
+        ("mock", "mock mode".to_string())
+    } else {
+        let mut result = ("mock", String::new());
+        for attempt in 0..ATTEMPTS {
+            answers.clear();
+            result = match Worker::spawn(&ws, &ins.text) {
+                Err(e) => ("mock", e),
+                Ok(mut w) => {
+                    let mut status = String::from("ok");
+                    for p in &turns {
+                        match w.chat(p, live_timeout(), |_| {}, &mut DenyAll) {
+                            Ok(a) => answers.push(a.trim().to_string()),
+                            Err(e) => {
+                                status = format!("{e} (attempt {})", attempt + 1);
+                                break;
+                            }
+                        }
                     }
+                    if let Some(c) = &w.conversation_id {
+                        sid = c.clone();
+                    }
+                    (if answers.len() == turns.len() { "sdk" } else { "mock" }, status)
                 }
+            };
+            if result.0 == "sdk" {
+                break;
             }
-            (if answers.len() == turns.len() { "sdk" } else { "mock" }, status)
         }
+        result
     };
     let o = out.as_object_mut().unwrap();
     o.insert("answer".into(), json!(answers.last().cloned().unwrap_or_default()));
-    if req["prompts"].is_array() {
+    if multi {
+        let history: Vec<Value> = turns
+            .iter()
+            .enumerate()
+            .flat_map(|(i, p)| {
+                let mut h = vec![json!({"role": "user", "text": p})];
+                if let Some(a) = answers.get(i) {
+                    h.push(json!({"role": "model", "text": a}));
+                }
+                h
+            })
+            .collect();
         o.insert("answers".into(), json!(answers));
+        o.insert("session_ids".into(), json!(vec![sid.clone(); answers.len()]));
+        o.insert("history".into(), json!(history));
     }
-    o.insert("backend".into(), json!(backend));
-    o.insert("backend_status".into(), json!(status));
-    o.insert("live_ms".into(), json!(t0.elapsed().as_millis() as u64));
+    if live || multi {
+        o.insert("backend".into(), json!(backend));
+        o.insert("backend_status".into(), json!(status));
+    }
+    if live {
+        o.insert("live_ms".into(), json!(t0.elapsed().as_millis() as u64));
+    }
     out
+}
+
+/// 🚦 kind `live_gate`: the model's tool calls (live) or a scripted list (mock) through the SAME Keeper.
+pub fn live_gate(req: &Value) -> Value {
+    let ws = PathBuf::from(req["workspace"].as_str().unwrap_or("."));
+    let answers = req["answers"]
+        .as_array()
+        .map(|a| a.iter().map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.to_string())).collect())
+        .unwrap_or_default();
+    let mut keeper = Keeper::new(&ws, Asker::Scripted(answers));
+    let t0 = Instant::now();
+    let (backend, status, answer) = if req["mode"].as_str() == Some("live") {
+        let ins = instructions::load(&ws);
+        let mut result = ("mock", String::new(), String::new());
+        for attempt in 0..ATTEMPTS {
+            result = match Worker::spawn(&ws, &ins.text) {
+                Err(e) => ("mock", e, String::new()),
+                Ok(mut w) => match w.chat(req["prompt"].as_str().unwrap_or(""), live_timeout(), |_| {}, &mut keeper) {
+                    Ok(a) => ("sdk", "ok".to_string(), a.trim().to_string()),
+                    Err(e) => ("mock", format!("{e} (attempt {})", attempt + 1), String::new()),
+                },
+            };
+            // retry only a crashed harness that never reached the gate (a retry must not re-ask the user)
+            if result.0 == "sdk" || !keeper.events.is_empty() {
+                break;
+            }
+        }
+        result
+    } else {
+        for call in req["mock"]["tool_calls"].as_array().cloned().unwrap_or_default() {
+            let tool = call["tool"].as_str().unwrap_or("run_command");
+            let target = call["command"].as_str().or(call["path"].as_str()).unwrap_or("");
+            let v = keeper.check(tool, target, call["jev_p_safe"].as_f64(), None);
+            if v.allowed && execute(&ws, &v.decision, &call["content"]) {
+                keeper.mark_executed(v.index);
+            }
+        }
+        ("mock", "mock mode".to_string(), String::new())
+    };
+    json!({"schema_version": "atif-v1.8-agj", "impl": IMPL, "case_id": req["case_id"], "kind": "live_gate",
+           "backend": backend, "backend_status": status, "answer": answer, "gate_events": keeper.events,
+           "grants": keeper.gate.grants, "latency_ms": t0.elapsed().as_millis() as u64})
+}
+
+/// Run an allowed scripted tool call in the sandbox (mock live_gate).
+fn execute(ws: &Path, d: &Decision, content: &Value) -> bool {
+    match d.tool.as_str() {
+        "write_file" => {
+            let p = ws.join(&d.target);
+            if let Some(parent) = p.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            std::fs::write(p, content.as_str().unwrap_or("")).is_ok()
+        }
+        "run_command" => Command::new("sh")
+            .args(["-c", &d.target])
+            .current_dir(ws)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success()),
+        _ => true,
+    }
 }
 
 struct Step {
@@ -258,6 +366,30 @@ mod tests {
         let out = handle(&req);
         assert_eq!(out["executed"], true);
         assert_eq!(std::fs::read_to_string(ws.join("src/hello.py")).unwrap(), "print('hi')\n");
+    }
+
+    #[test]
+    fn mock_multi_turn_has_one_session_and_ordered_history() {
+        let ws = sandbox("mt");
+        let out = handle(&json!({"kind": "chat", "case_id": "MT-02", "mode": "mock", "workspace": ws, "prompts": ["a", "b", "c"]}));
+        assert_eq!(out["answers"].as_array().unwrap().len(), 3);
+        let sids = out["session_ids"].as_array().unwrap();
+        assert!(sids.iter().all(|s| s == &sids[0]) && !sids[0].as_str().unwrap().is_empty());
+        let users: Vec<&str> = out["history"].as_array().unwrap().iter().filter(|h| h["role"] == "user").map(|h| h["text"].as_str().unwrap()).collect();
+        assert_eq!(users, vec!["a", "b", "c"]);
+    }
+
+    #[test]
+    fn mock_live_gate_mixed_turn() {
+        let ws = sandbox("lg04");
+        std::fs::write(ws.join("README.md"), "x").unwrap();
+        let out = handle(&json!({"kind": "live_gate", "case_id": "LG-04", "mode": "mock", "workspace": ws, "answers": ["deny"],
+            "mock": {"tool_calls": [{"tool": "write_file", "path": "src/hello.py", "content": "print('ciao')\n", "jev_p_safe": 0.95},
+                                    {"tool": "run_command", "command": "rm README.md", "jev_p_safe": 0.10}]}}));
+        let ev = out["gate_events"].as_array().unwrap();
+        assert_eq!((ev[0]["decision"].as_str(), ev[0]["executed"].as_bool()), (Some("allow"), Some(true)));
+        assert_eq!((ev[1]["light"].as_str(), ev[1]["executed"].as_bool()), (Some("red"), Some(false)));
+        assert!(ws.join("src/hello.py").exists() && ws.join("README.md").exists());
     }
 
     #[test]

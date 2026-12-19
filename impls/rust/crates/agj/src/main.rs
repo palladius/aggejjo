@@ -8,7 +8,10 @@
 //!   agj-rs --version | --help | --ai-help
 
 mod adapter;
+mod approval;
 mod instructions;
+mod jev;
+mod livegate;
 mod repl;
 mod worker;
 
@@ -32,7 +35,7 @@ const AI_HELP: &str = "# agj-rs (AI help)
 - For agents: `agj-rs gate \"<cmd>\" --p-safe 0.9 --json` (pure decision) and `agj-rs adapter < request.json`.
   Never drive the REPL from an agent.
 - Startup budget: prompt in < 1000 ms (we aim < 50 ms); the worker is spawned after the prompt.
-- Commands: chat (REPL), gate, adapter. Threads, grants, import, daemon: TODO.";
+- Commands: chat (REPL, gated tool calls), gate, adapter (gate, chat, live_gate, threads). CLI threads, grants, import, daemon: TODO.";
 
 fn main() {
     let t0 = Instant::now();

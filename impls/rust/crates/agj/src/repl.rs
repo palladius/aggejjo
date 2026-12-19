@@ -1,8 +1,8 @@
 //! ⌨️ REPL: prompt first (⚡ dealbreaker < 1 s, we aim for < 50 ms), the Python worker boots in the background.
 
+use crate::approval::{Asker, Keeper};
 use crate::{instructions, worker::{State, Worker}, VERSION};
-use agj_gate::Gate;
-use std::io::{BufRead, Write};
+use std::io::{BufRead, IsTerminal, Write};
 use std::time::Instant;
 
 pub const PROMPT: &str = "🦀 agj-rs ❯ "; // evals look for "❯" on a PTY to measure time-to-first-prompt
@@ -29,7 +29,9 @@ pub fn run(t0: Instant, mock: bool) -> i32 {
 
     // 🐍 heavy stuff only after the prompt is on screen
     let mut worker: Option<Result<Worker, String>> = (!mock).then(|| Worker::spawn(&cwd, &ins.text));
-    let gate = Gate::default().with_tracked(move |p| crate::adapter::tracked(std::path::Path::new("."), p));
+    // 🙋 every tool call the model proposes is judged here: gate + approval modal (🟠 1 step, 🔴 type the target)
+    let asker = if std::io::stdin().is_terminal() { Asker::Tty } else { Asker::DenyAll };
+    let mut keeper = Keeper::new(&cwd, asker);
 
     let stdin = std::io::stdin();
     let mut line = String::new();
@@ -56,17 +58,17 @@ pub fn run(t0: Instant, mock: bool) -> i32 {
                 let files = if ins.files.is_empty() { "(no AGENTS.md / GEMINI.md here)".to_string() } else { ins.files.join(", ") };
                 println!("   📜 instructions: {files}");
             }
-            "/grants" => println!("{}", if gate.grants.is_empty() { "(no grants yet)".into() } else { gate.grants.join("\n") }),
+            "/grants" => println!("{}", if keeper.gate.grants.is_empty() { "(no grants yet)".into() } else { keeper.gate.grants.join("\n") }),
             l if l.starts_with("/gate ") => {
                 let (cmd, p) = match l[6..].rsplit_once(" p=") {
                     Some((c, p)) => (c, p.parse::<f64>().ok()),
                     None => (&l[6..], None),
                 };
-                let d = gate.evaluate("run_command", cmd, p, false);
+                let d = keeper.gate.evaluate("run_command", cmd, p, false);
                 println!("   {d}  -> {}  ({} ms)", d.decision().as_str(), d.latency_ms);
             }
             l if l.starts_with('/') => println!("🤷 unknown command {}, try /help", l.split_whitespace().next().unwrap_or(l)),
-            text => ask(&mut worker, text),
+            text => ask(&mut worker, text, &mut keeper),
         }
     }
     println!("👋 ciao!");
@@ -85,14 +87,14 @@ fn status(worker: &mut Option<Result<Worker, String>>) -> String {
     }
 }
 
-fn ask(worker: &mut Option<Result<Worker, String>>, text: &str) {
+fn ask(worker: &mut Option<Result<Worker, String>>, text: &str, keeper: &mut Keeper) {
     let echo = || println!("🧸 (mock) you said: {text}");
     match worker {
         Some(Ok(w)) => {
             let r = w.chat(text, crate::adapter::live_timeout(), |t| {
                 print!("{t}");
                 let _ = std::io::stdout().flush();
-            });
+            }, keeper);
             match r {
                 Ok(_) => println!(),
                 Err(e) => {

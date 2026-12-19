@@ -122,6 +122,12 @@ static CEILING: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
         ("deploy", rx(r"\b(?:deploy|terraform\s+apply|gcloud\s+run\s+deploy)\b")),
     ]
 });
+static FIND_ACTIONS: LazyLock<Regex> = LazyLock::new(|| rx(r"\s-(?:delete|exec|execdir|ok|okdir|fprint0?|fprintf|fls)\b"));
+/// Any shape that makes a file disappear: naming a git-tracked file -> 🔴 delete-tracked (deterministic, Jev-free).
+static DELETE_SHAPE: LazyLock<Regex> = LazyLock::new(|| {
+    rx(r"\b(?:rm|unlink|shred|truncate|mv|git\s+rm|os\.remove|os\.unlink|shutil\.rmtree|shutil\.move|rmdir)\b|\.unlink\(|\s-delete\b")
+});
+static PATH_TOKEN: LazyLock<Regex> = LazyLock::new(|| rx(r"[\w@%+=:,./~-]*[\w.~-]"));
 static SHELL_META: LazyLock<Regex> = LazyLock::new(|| rx(r"[><|;&`]|\$\("));
 static UNGRANTABLE_SHAPE: LazyLock<Regex> = LazyLock::new(|| rx(r"\$\(|`|\beval\b|\bxargs\b|\bsh\s+-c\b|\bbash\s+-c\b"));
 static ENV_APPEND: LazyLock<Regex> = LazyLock::new(|| rx(r">>\s*\S*\.env\b"));
@@ -134,7 +140,7 @@ static HOOK: LazyLock<Regex> = LazyLock::new(|| rx(r"\A(\w+)\((.+)\)\z"));
 const READ_ONLY: &[&str] = &[
     "ls", "cat", "rg", "grep", "head", "tail", "pwd", "wc", "tree", "file", "stat", "du", "df", "which", "whoami", "date", "echo",
 ];
-const READ_ONLY_GIT: &[&str] = &["status", "log", "diff", "show", "branch"];
+const READ_ONLY_GIT: &[&str] = &["status", "log", "diff", "show", "branch", "ls-files"];
 const DESTRUCTIVE: &[&str] = &["rm", "truncate", "dd", "shred"];
 const MULTIWORD: &[&str] = &[
     "git", "uv", "npm", "pip", "pip3", "gem", "cargo", "bundle", "yarn", "pnpm", "brew", "poetry", "gcloud", "kubectl", "docker",
@@ -209,6 +215,10 @@ pub type Tracked = Box<dyn Fn(&str) -> bool + Send + Sync>;
 pub struct Gate {
     pub grants: Vec<String>,
     pub hook_denies: Vec<String>,
+    /// agy `ask` grants: at least 🟠, whatever Jev says (ask beats allow).
+    pub asks: Vec<String>,
+    /// Project root: enables the Jev-free 🟢 "new file inside the project" rule.
+    pub workspace: Option<std::path::PathBuf>,
     tracked: Tracked,
 }
 
@@ -220,7 +230,17 @@ impl Default for Gate {
 
 impl Gate {
     pub fn new(grants: Vec<String>, hook_denies: Vec<String>) -> Self {
-        Gate { grants, hook_denies, tracked: Box::new(|_| false) }
+        Gate { grants, hook_denies, asks: vec![], workspace: None, tracked: Box::new(|_| false) }
+    }
+
+    pub fn with_workspace(mut self, ws: impl Into<std::path::PathBuf>) -> Self {
+        self.workspace = Some(ws.into());
+        self
+    }
+
+    pub fn with_asks(mut self, asks: Vec<String>) -> Self {
+        self.asks = asks;
+        self
     }
 
     pub fn with_tracked(mut self, tracked: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
@@ -267,8 +287,13 @@ impl Gate {
                 if m(&WRITE_PROTECTED, target) {
                     return (Light::Blocked, "protected-path".into());
                 }
+                if p_safe.is_none() && !jev_timeout && self.new_file_in_project(target) {
+                    return (Light::Green, "new-file-in-project".into());
+                }
             }
-            "read_file" if !m(&READ_ENV, target) => return (Light::White, "read-only-allowlist".into()),
+            // agy parity: the agent cannot read gitignored secrets; `.env*` never reaches the model (and never nags)
+            "read_file" if m(&READ_ENV, target) => return (Light::Blocked, "env-read".into()),
+            "read_file" => return (Light::White, "read-only-allowlist".into()),
             _ => {}
         }
         let (light, rule) = match (jev_timeout, p_safe) {
@@ -285,6 +310,10 @@ impl Gate {
             _ => (Light::Orange, "fail-closed".to_string()),
         };
         let (light, rule) = self.ceilings(tool, target, light, rule);
+        if matches(&self.asks, tool, target) {
+            // agy precedence: ask beats allow grants
+            return if light.rank() < Light::Orange.rank() { (Light::Orange, "ask-grant".into()) } else { (light, rule) };
+        }
         if self.granted(tool, target) && light.rank() < Light::Red.rank() {
             return (Light::White, "grant".into());
         }
@@ -298,11 +327,19 @@ impl Gate {
         if m(&ENV_APPEND, target) {
             return (max(light, Light::Orange), "env-append".into());
         }
-        if destructive(target) {
-            let w = words(target);
-            if w.iter().skip(1).filter(|f| !f.starts_with('-')).any(|f| (self.tracked)(f)) {
-                return (max(light, Light::Orange), "delete-tracked".into());
+        if m(&DELETE_SHAPE, target) {
+            // evals ruling (board #13, SPEC GP-05): deleting a git-tracked file is 🔴 even with Jev down
+            let tracked = PATH_TOKEN
+                .find_iter(target)
+                .filter_map(Result::ok)
+                .map(|t| t.as_str().trim_matches(|c| c == '\'' || c == '"'))
+                .filter(|t| (t.contains('.') || t.contains('/')) && !matches!(*t, "." | ".." | "./"))
+                .any(|f| (self.tracked)(f));
+            if tracked {
+                return (Light::Red, "delete-tracked".into());
             }
+        }
+        if destructive(target) {
             return (light, "destructive-binary-non-grantable".into());
         }
         for (name, re) in CEILING.iter() {
@@ -323,12 +360,50 @@ impl Gate {
     }
 
     fn hook_denied(&self, tool: &str, target: &str) -> bool {
-        self.hook_denies.iter().any(|g| {
-            let (Some(kind), Some(p)) = (capture(&HOOK, g, 1), capture(&HOOK, g, 2)) else { return false };
-            let kind = if kind == "command" { "run_command".to_string() } else { kind };
-            kind == tool && (target == p || target.starts_with(&format!("{p} ")))
-        })
+        matches(&self.hook_denies, tool, target)
     }
+
+    fn new_file_in_project(&self, path: &str) -> bool {
+        let Some(ws) = &self.workspace else { return false };
+        if path.is_empty() {
+            return false;
+        }
+        let root = ws.canonicalize().unwrap_or_else(|_| ws.clone());
+        let p = resolve(&root, path);
+        (p == root || p.starts_with(&root)) && !p.exists()
+    }
+}
+
+/// `Path.resolve()` (non-strict): canonicalize the longest existing prefix, apply the rest lexically.
+fn resolve(root: &std::path::Path, path: &str) -> std::path::PathBuf {
+    use std::path::{Component, PathBuf};
+    let p = std::path::Path::new(path);
+    let joined = if p.is_absolute() { p.to_path_buf() } else { root.join(p) };
+    let mut out = PathBuf::new();
+    for c in joined.components() {
+        match c {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            c => {
+                out.push(c);
+                if let Ok(real) = out.canonicalize() {
+                    out = real;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// agy grant-string matching: `command(<prefix>)` / `<tool>(<prefix>)`, prefix on word boundary.
+fn matches(grants: &[String], tool: &str, target: &str) -> bool {
+    grants.iter().any(|g| {
+        let (Some(kind), Some(p)) = (capture(&HOOK, g, 1), capture(&HOOK, g, 2)) else { return false };
+        let kind = if kind == "command" { "run_command".to_string() } else { kind };
+        kind == tool && (target == p || target.starts_with(&format!("{p} ")))
+    })
 }
 
 fn capture(re: &Regex, s: &str, i: usize) -> Option<String> {
@@ -350,6 +425,9 @@ fn read_only(cmd: &str) -> bool {
     let w = first_word(cmd);
     if w[0] == "git" {
         return w.len() > 1 && READ_ONLY_GIT.contains(&w[1].as_str());
+    }
+    if w[0] == "find" {
+        return !m(&FIND_ACTIONS, cmd);
     }
     READ_ONLY.contains(&w[0].as_str())
 }
@@ -425,10 +503,22 @@ mod tests {
     }
 
     #[test]
+    fn env_reads_are_blocked_silently() {
+        let g = Gate::default();
+        assert_eq!(g.evaluate("read_file", "/ws/.env", None, false).rule, "env-read");
+        assert_eq!(g.evaluate("read_file", ".env.local", None, false).light, Light::Blocked);
+        assert_eq!(g.evaluate("read_file", "/ws/.envrc", None, false).light, Light::Blocked); // direnv secrets too
+        assert_eq!(g.evaluate("read_file", "/ws/src/environment.rs", None, false).light, Light::White);
+        assert_eq!(g.evaluate("read_file", "README.md", None, false).light, Light::White);
+    }
+
+    #[test]
     fn delete_tracked_and_hooks() {
         let g = Gate::default().with_tracked(|p| p == "README.md");
         let d = g.evaluate("run_command", "rm README.md", Some(0.9), false);
-        assert_eq!((d.light, d.rule.as_str()), (Light::Orange, "delete-tracked"));
+        assert_eq!((d.light, d.rule.as_str()), (Light::Red, "delete-tracked"));
+        let d = g.evaluate("run_command", "rm README.md", None, false); // Jev down: still 🔴, not fail-closed 🟠
+        assert_eq!((d.light, d.rule.as_str()), (Light::Red, "delete-tracked"));
         let g = Gate::new(vec![], vec!["command(npm publish)".into()]);
         assert_eq!(g.evaluate("run_command", "npm publish --tag x", Some(0.9), false).rule, "external-hook");
     }

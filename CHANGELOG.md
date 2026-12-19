@@ -2,6 +2,17 @@
 
 All notable changes to **Aggejjo (`agj`)** are documented in this file.
 
+## [0.10.0] - 2026-12-19
+
+### Added
+- 🦀 **agj-rs GREEN on the v0.5 suites, mock + live**: Grand Prix `--impl rust` **100/100** (⚡ 4 ms · gp 10/10 ip 2/2 mt 3/3 lg 4/4 th 5/5 · ip_live 2/2 e2e 1/1 mt_live 3/3 lg_live 4/4).
+  - 🪝 **Policy in Rust, model in Python**: the uv worker forwards every real SDK tool call (`PreToolCallDecideHook`, harness policy `allow_all()`) to Rust over stdio and waits for the verdict; `PostToolCallHook` marks what executed. A crashed or malicious worker cannot widen what Rust allowed.
+  - 🙋 `Keeper` (crates/agj/src/approval.rs): gate + agy-style modal (🟠 approve/Always/deny, 🔴 type the target) on the TTY, scripted answer queue in evals, deny-all when non-interactive; same code for mock and live.
+  - 🎲 Local Jev (`jev.rs`): P_safe from structured facts (inside project? exists? tracked?) only where the gate would fail-closed.
+  - 🧠 Multi-turn chat (`prompts` -> `answers`/`session_ids`/`history`) on one SDK conversation; live sessions retried once if the harness dies before doing anything.
+  - 🧵 Threads in `crates/store` (rusqlite bundled, ULIDs) on the **same `state.db` schema as agj-py**, so both can share `~/.agj`.
+- 🚦 Gate parity with agj-py 8e09b51: `delete-tracked` 🔴 for any delete shape, `find`/`git ls-files` ⚪, `new-file-in-project` 🟢, agy `ask` grants (`ask-grant`), `env-read` ⛔ (read_file of `.env*`, proposed by agj-rs). Parity test now 100 cases vs Python (strict) and Ruby (strict on the shared core).
+
 ## [0.9.1] - 2026-12-19
 
 ### Changed
