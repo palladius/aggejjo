@@ -27,7 +27,7 @@ One monorepo, **one shared eval harness**, four independent implementations:
 | Contender | Stack | Status |
 |---|---|---|
 | 💎 [`impls/ruby`](impls/ruby) (`agj-rb`) | Ruby REPL on [`antigravity-ruby-sdk`](https://github.com/palladius/antigravity-ruby-sdk) (lazy, background boot) + pure-Ruby Jev gate | ⚡ ~150–230 ms startup, 100/100 on v0.4 suites, **45/100** on v0.5 (Ruby 3.4.5 via rbenv) |
-| 🦀 [`impls/rust`](impls/rust) (`agj-rs`) | Rust CLI/REPL/TUI + daemon (`~/.agj/agj.sock`) + SQLite, thin `uv` Python worker with the `google-antigravity` SDK | skeleton + smoke tests |
+| 🦀 [`impls/rust`](impls/rust) (`agj-rs`) | Rust CLI/REPL/TUI + daemon (`~/.agj/agj.sock`) + SQLite, thin `uv` Python worker with the `google-antigravity` SDK | ⚡ ~3–6 ms startup, 100/100 on v0.4 suites |
 | 🐍 [`impls/python`](impls/python) (`agj-py`) | Python REPL on the official `google-antigravity` SDK (background asyncio boot) + pure-Python Jev gate | ⚡ ~100–170 ms startup, 100/100 on v0.4 suites, **45/100** on v0.5 |
 | 🎙️ [`impls/voice-mobile`](impls/voice-mobile) (`agj-voice`) | Flutter (Android + Web), voice-first multichat, push-to-talk, mobile traffic-light approval cards | v0.1 MVP |
 

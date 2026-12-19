@@ -1,6 +1,8 @@
 [project]
 name = "agj-rust-worker"
-version = "0.1.0"
-description = "Thin Python Google Antigravity SDK worker supervised by agj-rs daemon"
+version = "0.2.0"
+description = "Thin Python worker for agj-rs: the official google-antigravity SDK behind stdio JSON lines"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "google-antigravity>=0.1.24",
+]

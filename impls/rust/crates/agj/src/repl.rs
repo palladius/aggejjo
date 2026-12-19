@@ -1,0 +1,108 @@
+//! ⌨️ REPL: prompt first (⚡ dealbreaker < 1 s, we aim for < 50 ms), the Python worker boots in the background.
+
+use crate::{instructions, worker::{State, Worker}, VERSION};
+use agj_gate::Gate;
+use std::io::{BufRead, Write};
+use std::time::Instant;
+
+pub const PROMPT: &str = "🦀 agj-rs ❯ "; // evals look for "❯" on a PTY to measure time-to-first-prompt
+const HELP: &str = "Slash commands:
+  /gate <cmd> [p=0.42]  dry-run the Jev gate (light, rule, decision, latency)
+  /status               backend status and startup timings
+  /grants               \"Always allow\" grants of this session
+  /help                 this help
+  /quit                 bye (also Ctrl-D)
+Anything else is sent to the agent (google-antigravity in the uv Python worker, or the mock backend).";
+
+pub fn run(t0: Instant, mock: bool) -> i32 {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
+    let ins = instructions::load(&cwd);
+    let ready_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(out, "🦀🚦 Aggejjo agj-rs v{VERSION}  ⚡ ready in {ready_ms:.1} ms  (/help, /quit)");
+    if !ins.files.is_empty() {
+        let _ = writeln!(out, "   📜 standing instructions: {}", ins.files.join(", "));
+    }
+    let _ = write!(out, "{PROMPT}");
+    let _ = out.flush();
+    drop(out);
+
+    // 🐍 heavy stuff only after the prompt is on screen
+    let mut worker: Option<Result<Worker, String>> = (!mock).then(|| Worker::spawn(&cwd, &ins.text));
+    let gate = Gate::default().with_tracked(move |p| crate::adapter::tracked(std::path::Path::new("."), p));
+
+    let stdin = std::io::stdin();
+    let mut line = String::new();
+    let mut first = true;
+    loop {
+        if !first {
+            print!("{PROMPT}");
+            let _ = std::io::stdout().flush();
+        }
+        first = false;
+        line.clear();
+        match stdin.lock().read_line(&mut line) {
+            Ok(0) | Err(_) => break,
+            _ => {}
+        }
+        let line = line.trim();
+        match line {
+            "" => continue,
+            "/quit" | "/exit" | "/q" => break,
+            "/help" => println!("{HELP}"),
+            "/status" => {
+                println!("   ⚡ prompt ready in {ready_ms:.1} ms (budget 1000 ms)");
+                println!("   {}", status(&mut worker));
+                let files = if ins.files.is_empty() { "(no AGENTS.md / GEMINI.md here)".to_string() } else { ins.files.join(", ") };
+                println!("   📜 instructions: {files}");
+            }
+            "/grants" => println!("{}", if gate.grants.is_empty() { "(no grants yet)".into() } else { gate.grants.join("\n") }),
+            l if l.starts_with("/gate ") => {
+                let (cmd, p) = match l[6..].rsplit_once(" p=") {
+                    Some((c, p)) => (c, p.parse::<f64>().ok()),
+                    None => (&l[6..], None),
+                };
+                let d = gate.evaluate("run_command", cmd, p, false);
+                println!("   {d}  -> {}  ({} ms)", d.decision().as_str(), d.latency_ms);
+            }
+            l if l.starts_with('/') => println!("🤷 unknown command {}, try /help", l.split_whitespace().next().unwrap_or(l)),
+            text => ask(&mut worker, text),
+        }
+    }
+    println!("👋 ciao!");
+    0
+}
+
+fn status(worker: &mut Option<Result<Worker, String>>) -> String {
+    match worker {
+        None => "🧸 mock backend (offline echo)".into(),
+        Some(Err(e)) => format!("🔌 worker unavailable ({e}) -> using mock"),
+        Some(Ok(w)) => match w.poll() {
+            State::Booting => "⏳ booting the google-antigravity worker in background…".into(),
+            State::Ready { boot_ms } => format!("🟢 google-antigravity worker ready ({boot_ms} ms, in background)"),
+            State::Failed(e) => format!("🔌 worker failed ({e}) -> using mock"),
+        },
+    }
+}
+
+fn ask(worker: &mut Option<Result<Worker, String>>, text: &str) {
+    let echo = || println!("🧸 (mock) you said: {text}");
+    match worker {
+        Some(Ok(w)) => {
+            let r = w.chat(text, crate::adapter::live_timeout(), |t| {
+                print!("{t}");
+                let _ = std::io::stdout().flush();
+            });
+            match r {
+                Ok(_) => println!(),
+                Err(e) => {
+                    println!("💥 {e}");
+                    if matches!(w.state, State::Failed(_)) {
+                        echo();
+                    }
+                }
+            }
+        }
+        _ => echo(),
+    }
+}

@@ -3,6 +3,14 @@ name = "agj"
 version.workspace = true
 edition.workspace = true
 
+[[bin]]
+name = "agj-rs"
+path = "src/main.rs"
+
 [dependencies]
 agj-gate = { path = "../gate" }
 agj-store = { path = "../store" }
+serde_json = "1"
+
+[dev-dependencies]
+serde_json = "1"

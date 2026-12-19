@@ -2,6 +2,12 @@
 
 All notable changes to **Aggejjo (`agj`)** are documented in this file.
 
+## [0.6.0] - 2026-12-19
+
+### Added
+- 🦀 **agj-rs is racing** ("Rust outside, Python inside"): Rust REPL with ⚡ **~3–6 ms** time-to-first-prompt (release build), Jev gate ported to `crates/gate` (fancy-regex + shlex) with **parity tests against the Python and Ruby gates** on an 80-case corpus, eval adapter (gate + `chat` kinds, AGENTS.md/GEMINI.md, `prompts: [...]` multi-turn ready), and a thin `uv` Python worker (`impls/rust/worker/agj_worker.py`, official `google-antigravity`) spawned after the prompt, stdio JSON lines. Grand Prix (v0.4 suites): rust 0 → **100/100** (12/12 mock, 3/3 live).
+- `just build-rust` / `just run-rust`; `evals/adapters.yaml` calls the release binary `impls/rust/target/release/agj-rs`.
+
 ## [0.5.0] - 2026-12-19
 
 ### Added (eval-first, 🔴 RED on purpose)

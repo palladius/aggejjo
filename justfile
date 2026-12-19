@@ -51,9 +51,18 @@ race-mock:
 race-history:
     just race --history
 
-# Test Implementation 1: Rust (agj-rs)
+# Test Implementation 1: Rust (agj-rs) — includes the ⚡ startup test and gate parity vs Python + Ruby
 test-rust:
     cargo test --manifest-path impls/rust/Cargo.toml
+
+# 🦀 Build the release binary the evals call (impls/rust/target/release/agj-rs) + lock the uv worker
+build-rust:
+    cargo build --release --manifest-path impls/rust/Cargo.toml
+    UV_CACHE_DIR=/tmp/uv-cache UV_LINK_MODE=copy UV_INDEX_URL=https://pypi.org/simple uv sync -q --project impls/rust/worker
+
+# 🦀 Start the Rust REPL (prompt in < 50 ms; the google-antigravity worker boots in background)
+run-rust *args: build-rust
+    impls/rust/target/release/agj-rs {{args}}
 
 # Test Implementation 2: Python (agj-py)
 test-python:

@@ -25,8 +25,9 @@ impls:
     adapter: ["impls/ruby/bin/agj-rb", "adapter"]
   rust:
     emoji: "🦀"
-    interactive: null   # TODO(phase 5): REPL
-    adapter: null       # TODO(phase 6)
+    # release binary so startup is fair: build it with `just build-rust`
+    interactive: ["impls/rust/target/release/agj-rs"]
+    adapter: ["impls/rust/target/release/agj-rs", "adapter"]
   python:
     emoji: "🐍"
     interactive: ["uv", "run", "-q", "--project", "impls/python", "agj-py"]
