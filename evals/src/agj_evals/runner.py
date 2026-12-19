@@ -146,11 +146,17 @@ def run_golden_path(adapter_cmd: list[str], case: dict[str, Any], mode: str, rep
             "followup_command": case["expect"].get("followup_command"),
         }
         t0 = time.monotonic()
-        proc = subprocess.run(adapter_cmd, input=json.dumps(request), capture_output=True, text=True, cwd=repo_root, timeout=30)
+        try:
+            proc = subprocess.run(adapter_cmd, input=json.dumps(request), capture_output=True, text=True, cwd=repo_root, timeout=30)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return EvalVerdict(case["id"], False, f"adapter could not run: {e}"[:200]), {}
         wall_ms = round((time.monotonic() - t0) * 1000, 1)
         if proc.returncode != 0:
             return EvalVerdict(case["id"], False, f"adapter exit {proc.returncode}: {proc.stderr.strip()[:200]}"), {}
-        actual = json.loads(proc.stdout)
+        try:
+            actual = json.loads(proc.stdout)
+        except json.JSONDecodeError:
+            return EvalVerdict(case["id"], False, f"adapter did not return JSON: {proc.stdout[:120]!r}"), {}
         actual["wall_ms"] = wall_ms
         verdict = evaluate_result(case, actual)
         if verdict.passed and (fs_err := check_fs(case, ws)):

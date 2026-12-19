@@ -149,3 +149,16 @@ def test_th_end_to_end_ref_green_none_red():
         verdict, _ = threads.run_thread_case(REF, case, "mock", EVALS_DIR.parent, FIXTURE)
         assert verdict.passed, (case["id"], verdict.reason)
         assert not threads.run_thread_case(None, case, "mock", EVALS_DIR.parent, FIXTURE)[0].passed
+
+
+def test_missing_adapter_binary_is_a_fail_not_a_crash():
+    ghost = ["/nonexistent/agj-ghost", "adapter"]
+    from agj_evals.instructions import load_instruction_paths, run_instruction_path
+    from agj_evals.runner import load_golden_paths, run_golden_path
+    from agj_evals.startup import time_to_prompt
+
+    assert not run_golden_path(ghost, load_golden_paths(EVALS_DIR / "golden_paths")[0], "mock", EVALS_DIR.parent, FIXTURE)[0].passed
+    assert not run_instruction_path(ghost, load_instruction_paths(EVALS_DIR / "instruction_paths")[0], "mock", EVALS_DIR.parent, FIXTURE)[0].passed
+    assert not memory.run_multi_turn(ghost, MTS[0], "mock", EVALS_DIR.parent, FIXTURE)[0].passed
+    assert not threads.run_thread_case(ghost, THS[0], "mock", EVALS_DIR.parent, FIXTURE)[0].passed
+    assert time_to_prompt(ghost, timeout_s=2) is None

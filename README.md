@@ -65,6 +65,7 @@ One command races every contender through every suite and prints who is ahead:
 just race            # ⚡ startup + 🧪 mock + 🌍 live/E2E (real localharness + model), saved to evals/race_history.jsonl
 just race-mock       # no model calls: fast, free, deterministic
 just race-history    # 📈 score trend, commit after commit
+just race --mock-only --impl ruby   # iterate on one contender (not saved)
 ```
 
 ```

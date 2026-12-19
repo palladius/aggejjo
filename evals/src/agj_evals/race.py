@@ -92,7 +92,7 @@ def _suite(lane: Lane, suite: str, cases: list[dict[str, Any]], run, label: str 
     lane.record(suite, passed, len(cases))
 
 
-def run_race(live: bool, runs: int) -> list[Lane]:
+def run_race(live: bool, runs: int, only: list[str] | None = None) -> list[Lane]:
     adapters = startup.load_adapters()
     budget = int(adapters.get("startup_budget_ms", 1000))
     gps = load_golden_paths(EVALS_DIR / "golden_paths")
@@ -106,6 +106,8 @@ def run_race(live: bool, runs: int) -> list[Lane]:
         print(f"   🌍 live model: {os.environ.get('GEMINI_MODEL', '?')}")
     lanes = []
     for impl, spec in adapters["impls"].items():
+        if only and impl not in only:
+            continue
         lane = Lane(impl, spec.get("emoji", "?"))
         print(f"  {lane.emoji} {impl:<7} ⚡", end="", flush=True)
         s = startup.measure(impl, spec, budget, runs=runs)
@@ -210,6 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--mock-only", action="store_true", help="skip live/E2E suites (no model calls)")
     ap.add_argument("--runs", type=int, default=3, help="startup runs per contender")
     ap.add_argument("--history", action="store_true", help="show the score trend over past races")
+    ap.add_argument("--impl", action="append", help="race only these contenders (repeatable); implies --no-save")
     ap.add_argument("--no-save", action="store_true", help="do not append to evals/race_history.jsonl")
     args = ap.parse_args(argv)
     if args.history:
@@ -217,9 +220,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     live = not args.mock_only
     print("🏎️  warming up the engines…")
-    lanes = run_race(live, args.runs)
+    lanes = run_race(live, args.runs, args.impl)
     print(render(lanes, live))
-    if not args.no_save:
+    if not args.no_save and not args.impl:
         append_history(lanes, live)
     return 0
 

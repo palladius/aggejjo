@@ -59,6 +59,8 @@ def call_adapter(cmd: list[str], request: dict[str, Any], repo_root: Path, timeo
         proc = subprocess.run(cmd, input=json.dumps(request), capture_output=True, text=True, cwd=repo_root, timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
         return None, f"adapter timed out after {timeout}s", round((time.monotonic() - t0) * 1000, 1)
+    except OSError as e:
+        return None, f"adapter could not run: {e}"[:200], 0.0
     wall_ms = round((time.monotonic() - t0) * 1000, 1)
     if proc.returncode != 0:
         lines = proc.stderr.strip().splitlines() or ["?"]

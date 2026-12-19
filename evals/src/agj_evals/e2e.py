@@ -45,8 +45,11 @@ def run_case(interactive: list[str] | None, case: dict) -> tuple[bool, str]:
     cmd = _absolute(interactive)
     pid, fd = pty.fork()
     if pid == 0:
-        os.chdir(ws)
-        os.execvp(cmd[0], cmd)
+        try:
+            os.chdir(ws)
+            os.execvp(cmd[0], cmd)
+        finally:
+            os._exit(127)  # exec failed: never fall back into the race
     screen = ""
     deadline = time.monotonic() + case.get("timeout_s", 120)
     typed = False

@@ -53,8 +53,11 @@ def time_to_prompt(cmd: list[str], cwd: Path = REPO_ROOT, timeout_s: float = 5.0
     t0 = time.monotonic()
     pid, fd = pty.fork()
     if pid == 0:  # child
-        os.chdir(cwd)
-        os.execvp(cmd[0], cmd)
+        try:
+            os.chdir(cwd)
+            os.execvp(cmd[0], cmd)
+        finally:
+            os._exit(127)  # exec failed (e.g. binary not built): never fall back into the race
     buf = b""
     try:
         while PROMPT_MARKER not in buf:

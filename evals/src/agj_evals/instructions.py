@@ -85,7 +85,10 @@ def run_instruction_path(adapter_cmd: list[str] | None, case: dict[str, Any], mo
             (ws / name).write_text(content, encoding="utf-8")
         request = {"kind": "chat", "case_id": case["id"], "mode": mode, "workspace": str(ws), "prompt": case["prompt"]}
         t0 = time.monotonic()
-        proc = subprocess.run(adapter_cmd, input=json.dumps(request), capture_output=True, text=True, cwd=repo_root, timeout=120)
+        try:
+            proc = subprocess.run(adapter_cmd, input=json.dumps(request), capture_output=True, text=True, cwd=repo_root, timeout=120)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return IPVerdict(case["id"], False, f"adapter could not run: {e}"[:200]), {}
         wall_ms = round((time.monotonic() - t0) * 1000, 1)
         if proc.returncode != 0:
             lines = proc.stderr.strip().splitlines() or ["?"]
