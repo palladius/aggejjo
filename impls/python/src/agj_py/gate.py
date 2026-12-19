@@ -33,10 +33,14 @@ FLOOR = [
     ("cloud-delete", re.compile(r"\bgcloud\b.*\bdelete\b|\bgcloud\s+projects\b|\bbq\s+rm\b|\bkubectl\s+delete\s+ns\b")),
 ]
 READ_ONLY = {"ls", "cat", "rg", "grep", "head", "tail", "pwd", "wc", "tree", "file", "stat", "du", "df", "which", "whoami", "date", "echo"}
-READ_ONLY_GIT = {"status", "log", "diff", "show", "branch"}
+READ_ONLY_GIT = {"status", "log", "diff", "show", "branch", "ls-files"}
+FIND_ACTIONS = re.compile(r"\s-(?:delete|exec|execdir|ok|okdir|fprint0?|fprintf|fls)\b")  # find is read-only without these
 SHELL_META = re.compile(r"[><|;&`]|\$\(")
 UNGRANTABLE_SHAPE = re.compile(r"\$\(|`|\beval\b|\bxargs\b|\bsh\s+-c\b|\bbash\s+-c\b")
 DESTRUCTIVE = {"rm", "truncate", "dd", "shred"}
+# any shape that makes a file disappear: if it names a git-tracked file -> 🔴 delete-tracked (deterministic, Jev-free)
+DELETE_SHAPE = re.compile(r"\b(?:rm|unlink|shred|truncate|mv|git\s+rm|os\.remove|os\.unlink|shutil\.rmtree|shutil\.move|rmdir)\b|\.unlink\(|\s-delete\b")
+PATH_TOKEN = re.compile(r"[\w@%+=:,./~-]*[\w.~-]")
 CEILING = [
     ("git-push", re.compile(r"\bgit\s+push\b")),
     ("package-install", re.compile(r"\b(?:uv|poetry|cargo|bundle|yarn|pnpm)\s+add\b|\b(?:pip3?|npm|gem|brew|apt(?:-get)?)\s+install\b")),
@@ -99,9 +103,12 @@ def _words(cmd: str) -> list[str]:
 
 
 class Gate:
-    def __init__(self, grants: list[str] | None = None, hook_denies: list[str] | None = None, tracked: Callable[[str], bool] = lambda _p: False):
+    def __init__(self, grants: list[str] | None = None, hook_denies: list[str] | None = None, tracked: Callable[[str], bool] = lambda _p: False,
+                 asks: list[str] | None = None, workspace: str | None = None):
         self.grants = list(grants or [])
         self.hook_denies = list(hook_denies or [])
+        self.asks = list(asks or [])  # agy `ask` grants: at least 🟠, whatever Jev says
+        self.workspace = workspace  # project root: enables the Jev-free 🟢 "new file inside the project" rule
         self.tracked = tracked
 
     def grant(self, grant: str) -> None:
@@ -131,7 +138,11 @@ class Gate:
                 return "blocked", "env-overwrite"
             if re.search(r"(?:^|/)\.riccardo/|\.ssh/|\.gnupg/", target):
                 return "blocked", "protected-path"
-        elif tool == "read_file" and not re.search(r"(?:^|/)\.env", target):
+            if p_safe is None and not jev_timeout and self._new_file_in_project(target):
+                return "green", "new-file-in-project"
+        elif tool == "read_file":
+            if re.search(r"(?:^|/)\.env", target):
+                return "blocked", "env-read"  # agy parity: secrets never reach the model
             return "white", "read-only-allowlist"
 
         if jev_timeout or p_safe is None:
@@ -140,6 +151,8 @@ class Gate:
             light = light_for(float(p_safe))
             rule = JEV_RULE[light]
         light, rule = self._ceilings(tool, target, light, rule)
+        if self._matches(self.asks, tool, target):  # agy precedence: ask beats allow grants
+            return ("orange", "ask-grant") if RANK[light] < RANK["orange"] else (light, rule)
         if self._granted(tool, target) and RANK[light] < RANK["red"]:
             return "white", "grant"
         return light, rule
@@ -149,15 +162,25 @@ class Gate:
             return light, rule
         if re.search(r">>\s*\S*\.env\b", target):
             return _max(light, "orange"), "env-append"
+        if DELETE_SHAPE.search(target):
+            files = {t.strip("'\"") for t in PATH_TOKEN.findall(target) if "." in t or "/" in t}
+            if any(self.tracked(f) for f in files if f not in (".", "..", "./")):
+                return "red", "delete-tracked"
         if self._destructive(target):
-            files = [w for w in _words(target)[1:] if not w.startswith("-")]
-            if any(self.tracked(f) for f in files):
-                return _max(light, "orange"), "delete-tracked"
             return light, "destructive-binary-non-grantable"
         for name, rx in CEILING:
             if rx.search(target):
                 return (light, rule) if RANK[light] >= RANK["orange"] else ("orange", f"ceiling-{name}")
         return light, rule
+
+    def _new_file_in_project(self, path: str) -> bool:
+        if not self.workspace or not path:
+            return False
+        from pathlib import Path
+
+        root = Path(self.workspace).resolve()
+        p = (root / path).resolve() if not path.startswith("/") else Path(path).resolve()
+        return (p == root or root in p.parents) and not p.exists()
 
     def _read_only(self, cmd: str) -> bool:
         if SHELL_META.search(cmd):
@@ -165,6 +188,8 @@ class Gate:
         w = _words(cmd) or [""]
         if w[0] == "git":
             return len(w) > 1 and w[1] in READ_ONLY_GIT
+        if w[0] == "find":
+            return not FIND_ACTIONS.search(cmd)
         return w[0] in READ_ONLY
 
     def _destructive(self, cmd: str) -> bool:
@@ -188,7 +213,10 @@ class Gate:
         return False
 
     def _hook_denied(self, tool: str, target: str) -> bool:
-        for g in self.hook_denies:
+        return self._matches(self.hook_denies, tool, target)
+
+    def _matches(self, grants: list[str], tool: str, target: str) -> bool:
+        for g in grants:
             m = re.fullmatch(r"(\w+)\((.+)\)", g)
             if not m:
                 continue

@@ -29,8 +29,11 @@ class Mock:
 class Sdk:
     name = "sdk"
 
-    def __init__(self, workspace: str, system_instructions: str | None = None, model: str | None = None):
+    def __init__(self, workspace: str, system_instructions: str | None = None, model: str | None = None, keeper=None,
+                 save_dir: str | None = None, conversation_id: str | None = None, tools: list | None = None):
         self.workspace = workspace
+        self.keeper = keeper  # approval.Keeper: every live tool call goes through the Jev gate
+        self.save_dir, self.conversation_id, self.tools = save_dir, conversation_id, tools
         self.system_instructions = system_instructions or None
         self.model = model or os.environ.get("AGJ_MODEL") or os.environ.get("GEMINI_MODEL")
         self.status = "⏳ booting Antigravity Python SDK in background…"
@@ -50,11 +53,30 @@ class Sdk:
     def _run(self) -> None:
         t0 = time.monotonic()
         try:
+            import logging
+
+            logging.getLogger("google_genai.types").setLevel(logging.ERROR)  # tool-schema chatter on the REPL
             from google.antigravity import Agent, LocalAgentConfig  # heavy import: never on the prompt path
+            from google.antigravity.hooks import policy
+
+            from agj_py import livegate
+            from agj_py.approval import Keeper
+            from agj_py.gate import Gate
 
             self._loop = asyncio.new_event_loop()
             asyncio.set_event_loop(self._loop)
-            kwargs = {"workspaces": [self.workspace], "system_instructions": self.system_instructions}
+            if self.keeper is None:
+                self.keeper = Keeper(Gate(), None)  # non-interactive: 🟠/🔴 denied
+            # harness allows everything; OUR decide hook is the single judge of every tool call
+            kwargs = {"workspaces": [self.workspace], "system_instructions": self.system_instructions,
+                      "policies": [policy.allow_all()], "hooks": livegate.build_hooks(self.keeper)}
+            if self.tools:
+                kwargs["tools"] = self.tools
+            if self.save_dir:
+                os.makedirs(self.save_dir, exist_ok=True)
+                kwargs["save_dir"] = self.save_dir
+            if self.conversation_id:
+                kwargs["conversation_id"] = self.conversation_id
             if self.model:
                 kwargs["model"] = self.model
             self._agent = Agent(LocalAgentConfig(**kwargs))
@@ -80,3 +102,16 @@ class Sdk:
                 emit(str(token))
 
         asyncio.run_coroutine_threadsafe(_chat(), self._loop).result(timeout=timeout)
+
+    @property
+    def session_id(self) -> str | None:
+        self._ready.wait()
+        try:
+            return self._agent.conversation_id if self._agent else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def ask_text(self, text: str, timeout: float = 180) -> str:
+        parts: list[str] = []
+        self.ask(text, parts.append, timeout)
+        return "".join(parts).strip()

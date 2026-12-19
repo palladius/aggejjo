@@ -4,6 +4,10 @@ Usage:
   agj-py                 interactive REPL (prompt in < 1 s, SDK boots in background)
   agj-py --mock          REPL with the offline mock backend
   agj-py gate "<cmd>" [--p-safe 0.42] [--json]   dry-run the gate
+  agj-py threads ls|new|archive|restore|switch|pin|rename|msg|inbox [--json]   programmable threads
+         (new: [-n 3] [--title T] [--parent ID]; msg: <id> <text> [--from ID])
+  agj-py grants ls|add|rm [<grant>] [--global] [--kind allow|ask|deny]   agy-syntax grants
+  agj-py import agy [--dry-run] [--allow] [--json]   read-only import of agy grants/hooks/MCP/skills
   agj-py adapter         eval adapter: request JSON on stdin -> ATIF JSON on stdout
   agj-py --version | --help | --ai-help
 """
@@ -26,7 +30,9 @@ AI_HELP = """# agj-py (AI help)
 - For agents: `agj-py gate "<cmd>" --p-safe 0.9 --json` (pure decision) and `agj-py adapter < request.json`.
   Never drive the REPL from an agent.
 - Startup budget: prompt in < 1000 ms (`just eval-startup`); the SDK is imported in a background thread.
-- Commands: chat (REPL), gate, adapter. Threads, grants, import, daemon: TODO."""
+- Commands: chat (REPL, multi-turn, gated tool calls), gate, threads, grants, import agy, adapter. Daemon: TODO.
+- Threads/grants live under ~/.agj (override with AGJ_HOME): state.db, config/config.json, config/projects/*.json.
+- Non-TTY never prompts: 🟠/🔴 tool calls are denied (gate exit code 4)."""
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -42,6 +48,18 @@ def main(argv: list[str] | None = None) -> int:
         from agj_py import adapter
 
         return adapter.run()
+    elif first == "threads":
+        from agj_py.manage import threads_cmd
+
+        return threads_cmd(args[1:])
+    elif first == "grants":
+        from agj_py.manage import grants_cmd
+
+        return grants_cmd(args[1:])
+    elif first == "import":
+        from agj_py import agy_import
+
+        return agy_import.run(args[1:], interactive=sys.stdin.isatty())
     elif first == "gate":
         from agj_py.gate import Gate
 

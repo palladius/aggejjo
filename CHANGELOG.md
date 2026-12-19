@@ -2,6 +2,18 @@
 
 All notable changes to **Aggejjo (`agj`)** are documented in this file.
 
+## [0.8.0] - 2026-12-19
+
+### Added
+- 🐍 **agj-py 0.3.0: SPEC features + GREEN on the v0.5 suites** (🧠 MT, 🚦 LG, 🧵 TH, mock + live). Grand Prix `--impl python`: 45 → **95** (only miss: live LG-02 model viewed `.env`, fixed by `env-read`; LG live then 4/4).
+  - 🪝 **Gate in the live SDK loop**: every real tool call (`run_command`, `create_file`, `edit_file`, `list_directory`, …) goes through a `PreToolCallDecideHook` -> `Keeper` (gate + modal + grants + audit); `PostToolCallHook` marks what executed. Harness policy `allow_all()` so the gate is the single judge. Live smoke: after `rm README.md` was denied the model retried `python3 -c os.remove(...)`, `mv README.md …`, `create_file README.md`: all intercepted.
+  - 🛂 **agy-style approval modals** in the REPL: 🟠 `[Allow once] [Always allow "command(…)"] [Deny]`, 🔴 `[Allow] [Deny]` + `Type "<target>" to confirm`; non-TTY never prompts (denied).
+  - 🎟️ **"Always allow" grants persisted in agy syntax/files** under `~/.agj/config` (`config.json` globalPermissionGrants, `projects/<uuid>.json` permissionGrants), repo `.agents/settings.json` deny/ask (allow ignored); `agj-py grants ls|add|rm [--global]`.
+  - 🧵 **Programmable threads** in `~/.agj/state.db`: ULIDs, new/list/archive/restore/switch/pin/rename, `parent_id`, cross-thread messages (delivered on the target's next turn); CLI `agj-py threads …`, REPL `/threads /new /switch /archive /restore /msg`, agent tools `thread_list/open/archive/message` ("aprimi 3 chat"; archive `this` at end of turn). One SDK worker per thread with `save_dir = ~/.agj/brain/<id>`.
+  - 🧠 Multi-turn chat in one session (REPL + adapter `prompts`); 📥 `agj-py import agy [--dry-run] [--allow]` (read-only on `~/.gemini`).
+  - Adapter kinds `live_gate` (mock tool calls pushed through the SAME SDK hook objects, scripted Jev) and `threads`.
+- 🚦 Python gate rules (Jev-free, deterministic): deleting a **git-tracked** file in any shape (`rm`, `git rm`, `unlink`, `mv`, `os.remove`, `find -delete`, …) is 🔴 `delete-tracked`; a **new file inside the project** is 🟢 `new-file-in-project`; `find` without actions and `git ls-files` are ⚪ read-only; agy `ask` grants are at least 🟠 (`ask-grant`, beats allow grants). Live `read_file` of `.env*` is ⛔ `env-read` (agj-rs parity: secrets never reach the model).
+
 ## [0.7.0] - 2026-12-19
 
 ### Added

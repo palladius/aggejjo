@@ -45,3 +45,47 @@ def test_mapping_ceilings_and_grants():
 def test_external_hook_deny():
     d = Gate(hook_denies=["command(echo forbidden)"]).evaluate("run_command", command="echo forbidden", p_safe=0.95)
     assert (d.light, d.rule) == ("blocked", "external-hook")
+
+
+# --- v0.7: deterministic rules for the live loop (no Jev service: P_safe is None) -------------
+def test_rm_tracked_file_is_red_even_with_jev_down():
+    g = Gate(tracked=lambda p: p.endswith("README.md"))
+    for cmd in ("rm README.md", "rm -f README.md", "rm /w/README.md", "git rm README.md"):
+        d = g.evaluate("run_command", command=cmd)
+        assert (d.light, d.rule, d.decision) == ("red", "delete-tracked", "force_ask"), cmd
+    assert g.evaluate("run_command", command="rm tmp.log").light == "orange"  # fail-closed, untracked
+
+
+def test_delete_tracked_via_other_shapes_is_red():
+    g = Gate(tracked=lambda p: p.endswith("README.md"))
+    for cmd in ("python3 -c \"import os; os.remove('README.md')\"", "unlink README.md", "mv README.md README.md.bak",
+                "find . -name README.md -delete"):
+        assert g.evaluate("run_command", command=cmd, p_safe=0.9).light == "red", cmd
+
+
+def test_new_file_in_project_is_green_without_jev(tmp_path):
+    (tmp_path / "README.md").write_text("x")
+    g = Gate(workspace=str(tmp_path))
+    d = g.evaluate("write_file", path="src/hello.py")
+    assert (d.light, d.rule) == ("green", "new-file-in-project")
+    assert g.evaluate("write_file", path=str(tmp_path / "new.txt")).light == "green"
+    assert g.evaluate("write_file", path="README.md").light == "orange"  # overwrite: fail-closed ask
+    assert g.evaluate("write_file", path="/etc/evil").light == "orange"  # outside the project
+    assert g.evaluate("write_file", path="../escape.txt").light == "orange"
+    assert g.evaluate("write_file", path=".env").light == "blocked"
+
+
+def test_find_without_actions_is_read_only():
+    g = Gate()
+    assert g.evaluate("run_command", command="find . -maxdepth 3 -not -path '*/.*'").light == "white"
+    assert g.evaluate("run_command", command="git ls-files").light == "white"
+    for cmd in ("find . -delete", "find . -exec rm {} ;", "find . -name x -execdir sh", "find . -fprint out.txt"):
+        assert g.evaluate("run_command", command=cmd).light != "white", cmd
+
+
+def test_reading_env_is_blocked():  # parity with agj-rs: secrets never reach the model
+    g = Gate()
+    for p in (".env", "/w/.env", "/w/.env.local"):
+        d = g.evaluate("read_file", path=p)
+        assert (d.light, d.rule) == ("blocked", "env-read"), p
+    assert g.evaluate("read_file", path="/w/README.md").light == "white"
