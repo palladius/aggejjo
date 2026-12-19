@@ -1,0 +1,53 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+AGJ_T0 = Process.clock_gettime(Process::CLOCK_MONOTONIC) # ⚡ startup clock: keep this the FIRST line
+
+=begin
+  💎🚦 agj-rb — Aggejjo in Ruby: Antigravity harness + Jev traffic-light gate.
+
+  Usage:
+    agj-rb                 interactive REPL (prompt in < 1 s, SDK boots in background)
+    agj-rb --mock          REPL with the offline mock backend
+    agj-rb gate "<cmd>" [--p-safe 0.42] [--json]   dry-run the gate
+    agj-rb adapter         eval adapter: Golden Path JSON on stdin -> ATIF JSON on stdout
+    agj-rb --version | --help | --ai-help
+=end
+
+$LOAD_PATH.unshift File.expand_path("../lib", __dir__)
+require "agj_rb/version"
+
+AI_HELP = <<~MD
+  # agj-rb (AI help)
+  - Ruby implementation of Aggejjo inside `impls/ruby/` of palladius/aggejjo (one of the 4 bakeoff contenders).
+  - Non-interactive uses for agents: `agj-rb gate "<cmd>" --p-safe 0.9 --json` (pure decision, no execution),
+    `agj-rb adapter < request.json` (evals/CONTRACT.md). Never drive the REPL from an agent.
+  - Startup budget: prompt on screen in < 1000 ms, checked by `just eval-startup` and `just test-ruby`.
+  - Antigravity Ruby SDK is loaded lazily from $AGJ_SDK_PATH, ~/git/antigravity-ruby-sdk/lib or the installed gem.
+MD
+
+args = ARGV.dup
+case args.first
+when "--version", "-v" then puts "agj-rb #{AgjRb::VERSION}"
+when "--ai-help" then puts AI_HELP
+when "--help", "-h" then puts File.read(__FILE__)[/=begin\n(.*?)=end/m, 1].gsub(/^  /, "") + "See also: --ai-help\n"
+when "adapter"
+  require "agj_rb/adapter"
+  exit AgjRb::Adapter.run
+when "gate"
+  require "agj_rb/gate"
+  require "json"
+  p_idx = args.index("--p-safe")
+  p_safe = p_idx ? args[p_idx + 1].to_f : nil
+  cmd = (args[1..] - ["--json", "--p-safe", (p_idx ? args[p_idx + 1] : nil)].compact).join(" ")
+  d = AgjRb::Gate.new.evaluate(tool: "run_command", command: cmd, p_safe: p_safe)
+  if args.include?("--json")
+    puts JSON.generate(d.to_h.merge(decision: d.decision, ask_steps: d.ask_steps, offered_always_allow: d.offered_always_allow))
+  else
+    puts "#{d}  -> #{d.decision}  (#{d.latency_ms} ms)"
+  end
+  exit({ allow: 0, ask: 4, force_ask: 4, deny: 5 }.fetch(d.decision))
+else
+  require "agj_rb/repl"
+  exit AgjRb::Repl.new(t0: AGJ_T0, mock: args.include?("--mock") || ENV["AGJ_MOCK"] == "1").run
+end

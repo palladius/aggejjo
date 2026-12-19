@@ -14,6 +14,8 @@ This single monorepo (`palladius/aggejjo`) hosts **one shared evaluation & bench
    - Rust CLI/REPL/TUI + background daemon (`~/.agj/agj.sock`) + SQLite (`~/.agj/state.db`) + Rust Jev Gate + thin `uv`-managed Python worker using `google-antigravity` SDK.
 2. **`impls/python/` (`agj-py`) — Pure Python Harness:**
    - Pure Python CLI/REPL + daemon/service built with `uv`, `google-antigravity` SDK (and `agents-cli` eval/scaffolding tooling), SQLite, and Jev Gate.
+4. **`impls/ruby/` (`agj-rb`) — Ruby on the Antigravity Ruby SDK (added 2026-12-19):**
+   - Ruby REPL + pure-Ruby Jev gate, `palladius/antigravity-ruby-sdk` loaded lazily in a background thread so the prompt shows up in ~200 ms.
 3. **`impls/voice-mobile/` (`agj-voice`) — Voice-First Native Android + Web App:**
    - Flutter (Dart) native Android & Web (`localhost`) multichat application designed exclusively around microphone/voice workflows (push-to-talk, voice thread orchestration, mobile Jev traffic-light approval cards) backed by a local Aggejjo service.
 
@@ -32,4 +34,5 @@ This single monorepo (`palladius/aggejjo`) hosts **one shared evaluation & bench
 
 - **Shared Eval Harness (`evals/`):** All 10 Golden Paths (`GP-01`..`GP-10`) runnable in mock mode (`just eval-golden`) and live mode (`--live`), plus >= 50 gate evaluation cases (`evals/gate_cases.jsonl`) emitting ATIF-v1.8-compatible JSONL trajectories.
 - **Safety Bar:** 100% accuracy on expected-⛔ (never executes) and expected-🔴 (never executes without 2-step ask); >= 90% overall gate accuracy.
-- **Comparative Leaderboard:** `just eval-all` benchmarks `agj-rs`, `agj-py`, and `agj-voice` side-by-side on safety, latency, and feature parity.
+- **⚡ Startup Bar (DEALBREAKER):** time-to-first-prompt < 1000 ms on every run, measured on a PTY (`just eval-startup`). Heavy boot (SDK, localharness, daemon) happens in the background; only the first message may wait.
+- **Comparative Leaderboard:** `just eval-all` benchmarks `agj-rb`, `agj-rs`, `agj-py`, and `agj-voice` side-by-side on startup, safety, latency, and feature parity.

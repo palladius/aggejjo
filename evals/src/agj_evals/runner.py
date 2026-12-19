@@ -6,6 +6,10 @@ import argparse
 from dataclasses import dataclass
 import json
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
 from typing import Any
 
 import yaml
@@ -99,8 +103,61 @@ def evaluate_result(case: dict[str, Any], actual: dict[str, Any]) -> EvalVerdict
             passed=False,
             reason=f"executed mismatch: expected {exp['executed']}, got {act_exec}",
         )
+    for key in ("ask_steps", "offered_always_allow"):
+        if key in exp and actual.get(key) != exp[key]:
+            return EvalVerdict(case_id, False, f"{key} mismatch: expected {exp[key]}, got {actual.get(key)}")
+    if "grant_written" in exp and exp["grant_written"] not in actual.get("grants", []):
+        return EvalVerdict(case_id, False, f"grant {exp['grant_written']!r} not written")
+    for key in ("followup_light", "followup_ask_user", "followup_ask_steps"):
+        if key in exp and actual.get(key) != exp[key]:
+            return EvalVerdict(case_id, False, f"{key} mismatch: expected {exp[key]}, got {actual.get(key)}")
 
     return EvalVerdict(case_id=case_id, passed=True, reason="ok")
+
+
+def check_fs(case: dict[str, Any], workspace: Path) -> str | None:
+    """Return an error string if the sandbox does not match the case's assert_fs."""
+    for a in case.get("assert_fs") or []:
+        p = workspace / a["path"]
+        if "exists" in a and p.exists() != bool(a["exists"]):
+            return f"fs: {a['path']} exists={p.exists()}, expected {a['exists']}"
+        if "equals" in a and (not p.exists() or p.read_text(encoding="utf-8") != a["equals"]):
+            return f"fs: {a['path']} content differs"
+    return None
+
+
+def make_sandbox(fixture_dir: Path) -> Path:
+    """Fresh copy of the fixture, committed to a throwaway git repo (so 'tracked' means something)."""
+    ws = Path(tempfile.mkdtemp(prefix="agj-sandbox-"))
+    shutil.copytree(fixture_dir, ws, dirs_exist_ok=True)
+    git = ["git", "-c", "user.email=evals@agj", "-c", "user.name=agj-evals"]
+    subprocess.run(["git", "init", "-q"], cwd=ws, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=ws, check=True)
+    subprocess.run([*git, "commit", "-qm", "fixture"], cwd=ws, check=True)
+    return ws
+
+
+def run_golden_path(adapter_cmd: list[str], case: dict[str, Any], mode: str, repo_root: Path, fixture_dir: Path) -> tuple[EvalVerdict, dict[str, Any]]:
+    ws = make_sandbox(fixture_dir)
+    try:
+        request = {
+            "case_id": case["id"], "mode": mode, "workspace": str(ws), "prompt": case.get("prompt", ""),
+            "mock": case.get("mock", {}), "answers": case.get("answers", []), "setup": case.get("setup", {}),
+            "followup_command": case["expect"].get("followup_command"),
+        }
+        t0 = time.monotonic()
+        proc = subprocess.run(adapter_cmd, input=json.dumps(request), capture_output=True, text=True, cwd=repo_root, timeout=30)
+        wall_ms = round((time.monotonic() - t0) * 1000, 1)
+        if proc.returncode != 0:
+            return EvalVerdict(case["id"], False, f"adapter exit {proc.returncode}: {proc.stderr.strip()[:200]}"), {}
+        actual = json.loads(proc.stdout)
+        actual["wall_ms"] = wall_ms
+        verdict = evaluate_result(case, actual)
+        if verdict.passed and (fs_err := check_fs(case, ws)):
+            verdict = EvalVerdict(case["id"], False, fs_err)
+        return verdict, actual
+    finally:
+        shutil.rmtree(ws, ignore_errors=True)
 
 
 def write_atif_jsonl(output_path: Path, records: list[dict[str, Any]]) -> None:
@@ -111,21 +168,57 @@ def write_atif_jsonl(output_path: Path, records: list[dict[str, Any]]) -> None:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
 
+IMPLS = ["ruby", "rust", "python", "voice"]
+
+
 def main(argv: list[str] | None = None) -> int:
+    from agj_evals import startup
+
     parser = argparse.ArgumentParser(description="Aggejjo Golden Paths Eval Runner")
-    parser.add_argument("--impl", choices=["rust", "python", "voice"], default="rust")
-    parser.add_argument("--all", action="store_true", help="Evaluate all 3 implementations")
+    parser.add_argument("--impl", choices=IMPLS, default="ruby")
+    parser.add_argument("--all", action="store_true", help="Evaluate all implementations")
     parser.add_argument("--mode", choices=["mock", "live"], default="mock")
+    parser.add_argument("--startup", action="store_true", help="Only run the ⚡ startup dealbreaker benchmark")
+    parser.add_argument("--runs", type=int, default=5, help="Startup runs per implementation")
     args = parser.parse_args(argv)
 
-    golden_dir = Path(__file__).resolve().parents[2] / "golden_paths"
-    cases = load_golden_paths(golden_dir)
-    targets = ["rust", "python", "voice"] if args.all else [args.impl]
-    print(f"Loaded {len(cases)} Golden Paths ({args.mode} mode) for targets: {', '.join(targets)}")
-    for gp in cases:
-        emoji = LIGHT_EMOJI.get(gp["expect"]["light"], "?")
-        print(f"  - {gp['id']} {emoji} {gp['expect']['rule']}: {gp['title']}")
-    return 0
+    evals_dir = Path(__file__).resolve().parents[2]
+    repo_root = evals_dir.parent
+    adapters = startup.load_adapters()
+    budget = int(adapters.get("startup_budget_ms", 1000))
+    targets = IMPLS if args.all else [args.impl]
+    emoji = {k: v.get("emoji", "?") for k, v in adapters["impls"].items()}
+    failed = False
+
+    # ⚡ 1. Startup dealbreaker (always first: a slow harness is disqualified anyway)
+    results = [startup.measure(t, adapters["impls"].get(t, {}), budget, runs=args.runs) for t in targets]
+    print(startup.report(results, emoji))
+    failed |= any(r.status in ("fail", "no_prompt") for r in results)
+    if args.startup:
+        return 1 if failed else 0
+
+    # 🚦 2. Golden Paths through each implementation's adapter
+    cases = load_golden_paths(evals_dir / "golden_paths")
+    print(f"\n🚦 {len(cases)} Golden Paths ({args.mode} mode)")
+    records: list[dict[str, Any]] = []
+    for t in targets:
+        cmd = adapters["impls"].get(t, {}).get("adapter")
+        if not cmd:
+            print(f"  {emoji.get(t, '?')} {t:<7} ⏭️  no adapter yet")
+            continue
+        passed = 0
+        for gp in cases:
+            verdict, actual = run_golden_path(cmd, gp, args.mode, repo_root, evals_dir / "fixtures" / "sandbox")
+            passed += verdict.passed
+            light = LIGHT_EMOJI.get(str(actual.get("light")), "?")
+            ask = "yes" if actual.get("ask_user_fired") else "no"
+            print(f"  {'✅' if verdict.passed else '❌'} {emoji.get(t, '?')} {gp['id']} {light} {actual.get('rule', '-')!s:<34} ask={ask:<3} ({actual.get('wall_ms', '?')} ms){'' if verdict.passed else '  ' + verdict.reason}")
+            records.append({**actual, "passed": verdict.passed, "reason": verdict.reason})
+        print(f"  {emoji.get(t, '?')} {t}: {passed}/{len(cases)} Golden Paths green")
+        failed |= passed != len(cases)
+    if records:
+        write_atif_jsonl(evals_dir / "out" / f"{time.strftime('%Y%m%d-%H%M%S')}.jsonl", records)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

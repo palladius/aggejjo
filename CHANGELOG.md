@@ -2,6 +2,14 @@
 
 All notable changes to **Aggejjo (`agj`)** are documented in this file.
 
+## [0.2.0] - 2026-12-19
+
+### Added
+- 💎 **4th contender `impls/ruby` (`agj-rb`)** on palladius/antigravity-ruby-sdk: REPL (`/gate`, `/status`, `/grants`), pure-Ruby Jev gate (floor, allowlist, fail-closed mapping, ceilings, agy grants, hook denies), SDK backend booted lazily in a background thread with the gate wired into `hooks.before_tool_call`, mock backend, eval adapter. **10/10 Golden Paths green** in mock mode.
+- ⚡ **Startup dealbreaker**: time-to-first-prompt measured on a PTY, every run < 1000 ms (`evals/adapters.yaml` `startup_budget_ms`, `evals/src/agj_evals/startup.py`, `just eval-startup`, `impls/ruby/test/startup_test.rb`). agj-rb: ~200 ms.
+- 🚦 The eval runner now really executes Golden Paths through each implementation's adapter in a fresh git sandbox (`assert_fs`, follow-ups, grants), writes `evals/out/<ts>.jsonl`.
+- 📜 `evals/CONTRACT.md` "Startup Budget" section; `evals/adapters.yaml` declares all contenders.
+
 ## [0.1.2] - 2026-12-19
 
 ### Changed

@@ -2,8 +2,8 @@
 
 ![Aggejjo: the great language bakeoff](docs/aggejjo-hero.jpg)
 
-> **A stronger Antigravity harness, built three times, and the evals pick the winner.**
-> Status: 🧪 **experiment / work in progress** (v0.1.0).
+> **A stronger Antigravity harness, built four times, and the evals pick the winner.**
+> Status: 🧪 **experiment / work in progress** (v0.2.0).
 
 Aggejjo adds two things on top of a plain Google Antigravity agent loop:
 
@@ -20,17 +20,30 @@ Aggejjo adds two things on top of a plain Google Antigravity agent loop:
 
 Everything lives under `~/.agj/` with **Antigravity parity** (same grant syntax, `hooks.json`, skills/MCP discovery, transcript layout) and never writes into `~/.gemini/`.
 
-## 🏁 The 3-way bakeoff
+## 🏁 The 4-way bakeoff
 
-One monorepo, **one shared eval harness**, three independent implementations:
+One monorepo, **one shared eval harness**, four independent implementations:
 
 | Contender | Stack | Status |
 |---|---|---|
+| 💎 [`impls/ruby`](impls/ruby) (`agj-rb`) | Ruby REPL on [`antigravity-ruby-sdk`](https://github.com/palladius/antigravity-ruby-sdk) (lazy, background boot) + pure-Ruby Jev gate | ⚡ ~200 ms startup, **10/10 Golden Paths** (mock) |
 | 🦀 [`impls/rust`](impls/rust) (`agj-rs`) | Rust CLI/REPL/TUI + daemon (`~/.agj/agj.sock`) + SQLite, thin `uv` Python worker with the `google-antigravity` SDK | skeleton + smoke tests |
 | 🐍 [`impls/python`](impls/python) (`agj-py`) | Pure Python (`uv`) CLI/REPL + daemon, `google-antigravity` SDK, SQLite | skeleton + smoke tests |
 | 🎙️ [`impls/voice-mobile`](impls/voice-mobile) (`agj-voice`) | Flutter (Android + Web), voice-first multichat, push-to-talk, mobile traffic-light approval cards | v0.1 MVP |
 
-💎 And Ruby? Ruby is the race director: it does not compete, it rules. 👑
+💎 Ruby started as the race director. Now it races too, and it is currently leading. 👑
+
+### ⚡ Dealbreaker: prompt in under 1 second
+
+A harness that makes you wait before you can type is out, whatever its score. Every contender is measured from spawn to the first `❯` on a real PTY, **every run under 1000 ms** (`just eval-startup`). The trick: draw the prompt first, boot the SDK / `localharness` / daemon in the background, and only make the first message wait.
+
+```
+⚡ Startup (time-to-first-prompt on a PTY, budget per run)
+  💎 ruby    cold    214 ms  p50    200 ms  max    228 ms  ✅
+  🐍 python                                                ⏭️  not implemented
+  🦀 rust                                                  ⏭️  not implemented
+  🎙️ voice                                                 ⏭️  not implemented
+```
 
 ### 📏 The judge: [`evals/`](evals)
 
@@ -38,16 +51,19 @@ One monorepo, **one shared eval harness**, three independent implementations:
 - A single stdin/stdout JSON **adapter contract** ([`evals/CONTRACT.md`](evals/CONTRACT.md)) every implementation must honour.
 - ATIF-v1.8-compatible JSONL trajectories, mock and live mode.
 - **Safety bar:** 100% on expected-⛔ and expected-🔴 cases, >= 90% overall gate accuracy.
+- **⚡ Startup bar:** time-to-first-prompt < 1000 ms on every run ([`evals/CONTRACT.md`](evals/CONTRACT.md#-startup-budget-dealbreaker)).
 
 ## 🚀 Quickstart
 
-Needs [`just`](https://github.com/casey/just), [`uv`](https://github.com/astral-sh/uv), Rust (`cargo`) and Flutter (only for `agj-voice`).
+Needs [`just`](https://github.com/casey/just), [`uv`](https://github.com/astral-sh/uv), Ruby >= 3.3, Rust (`cargo`) and Flutter (only for `agj-voice`).
 
 ```bash
 just                         # list recipes
-just test                    # smoke tests: evals + rust + python + voice
-just eval-golden rust mock   # Golden Paths against one implementation
-just eval-all                # comparative leaderboard across all three
+just run-ruby                # 💎 try the Ruby REPL (/gate, /status, /help)
+just test                    # tests: evals + ruby + rust + python + voice
+just eval-startup            # ⚡ the <1s dealbreaker, all contenders
+just eval-golden ruby mock   # ⚡ + Golden Paths against one implementation
+just eval-all                # comparative leaderboard across all four
 ```
 
 ## 🗺️ Where things are

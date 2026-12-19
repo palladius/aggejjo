@@ -4,12 +4,24 @@
 list:
     @just -l
 
-# Run all smoke & unit tests across evals and all 3 implementations
-test: test-evals test-rust test-python test-voice
+# Run all smoke & unit tests across evals and all 4 implementations
+test: test-evals test-ruby test-rust test-python test-voice
 
 # Test the shared evaluation harness and Golden Path YAML schemas
 test-evals:
     UV_CACHE_DIR=/tmp/uv-cache UV_LINK_MODE=copy UV_INDEX_URL=https://pypi.org/simple uv run --project evals pytest evals/tests
+
+# Test Implementation 0: Ruby (agj-rb) — includes the ⚡ <1s startup dealbreaker test
+test-ruby:
+    cd impls/ruby && ruby -Ilib -Itest -e 'Dir["test/*_test.rb"].sort.each { require_relative _1 }'
+
+# 💎 Start the Ruby REPL (prompt in < 1 s; Antigravity SDK boots in background)
+run-ruby *args:
+    impls/ruby/bin/agj-rb {{args}}
+
+# ⚡ DEALBREAKER: time-to-first-prompt of every contender (must be < 1000 ms, every run)
+eval-startup runs="5":
+    UV_CACHE_DIR=/tmp/uv-cache UV_LINK_MODE=copy UV_INDEX_URL=https://pypi.org/simple uv run --project evals python -m agj_evals.runner --all --startup --runs {{runs}}
 
 # Test Implementation 1: Rust (agj-rs)
 test-rust:
@@ -23,11 +35,11 @@ test-python:
 test-voice:
     cd impls/voice-mobile && flutter test
 
-# Run Golden Paths (GP-01..GP-10) in mock mode against a target implementation (rust|python|voice)
-eval-golden impl="rust" mode="mock":
+# Run ⚡ startup + Golden Paths (GP-01..GP-10) against one implementation (ruby|rust|python|voice)
+eval-golden impl="ruby" mode="mock":
     UV_CACHE_DIR=/tmp/uv-cache UV_LINK_MODE=copy UV_INDEX_URL=https://pypi.org/simple uv run --project evals python -m agj_evals.runner --impl {{impl}} --mode {{mode}}
 
-# Run Golden Paths across all 3 implementations and print comparative leaderboard
+# Run ⚡ startup + Golden Paths across all 4 implementations (comparative leaderboard)
 eval-all mode="mock":
     UV_CACHE_DIR=/tmp/uv-cache UV_LINK_MODE=copy UV_INDEX_URL=https://pypi.org/simple uv run --project evals python -m agj_evals.runner --all --mode {{mode}}
 

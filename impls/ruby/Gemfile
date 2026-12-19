@@ -1,0 +1,14 @@
+# frozen_string_literal: true
+
+# agj-rb runs WITHOUT bundler on purpose (bundler/setup would eat into the <1s startup budget).
+# This Gemfile documents the deps and lets you `bundle install` the SDK + its gems.
+source "https://rubygems.org"
+
+ruby ">= 3.3"
+
+gem "antigravity-sdk", github: "palladius/antigravity-ruby-sdk" # lazy-loaded in background
+gem "reline"
+
+group :test do
+  gem "minitest"
+end
