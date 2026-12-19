@@ -49,7 +49,7 @@ module AgjRb
       @in = input
       @mock = mock
       @grants = Grants.new
-      @gate = Gate.for_workspace(Dir.pwd, grants: @grants.effective(Dir.pwd))
+      @gate = Gate.for_workspace(Dir.pwd, **@grants.gate_kwargs(Dir.pwd))
       @instructions = Instructions.load(Dir.pwd)
       @threads = Threads.new
       @thread = nil

@@ -72,9 +72,11 @@ module AgjRb
     # hook_denies: array of agy grant-like strings that external PreToolUse hooks deny
     # tracked: ->(path) { bool } tells whether a path is git-tracked (for delete-tracked)
     # exists:  ->(path) { bool } tells whether a path exists inside the project (nil = outside)
-    def initialize(grants: [], hook_denies: [], tracked: ->(_path) { false }, exists: ->(_path) { true })
+    # asks: agy `ask` grants: a match is at least 🟠 `ask-grant` (agy precedence: ask beats allow)
+    def initialize(grants: [], hook_denies: [], asks: [], tracked: ->(_path) { false }, exists: ->(_path) { true })
       @grants = grants.dup
       @hook_denies = hook_denies.dup
+      @asks = asks.dup
       @tracked = tracked
       @exists = exists
     end
@@ -139,6 +141,7 @@ module AgjRb
 
       light, rule = jev(p_safe, jev_timeout)
       light, rule = apply_ceilings(tool, target, light, rule)
+      return RANK[light] < RANK[:orange] ? [:orange, :"ask-grant"] : [light, rule] if matches?(@asks, tool, target)
       return [:white, :grant] if granted?(tool, target) && RANK[light] < RANK[:red]
 
       [light, rule]
@@ -204,11 +207,14 @@ module AgjRb
       @grants.any? { |g| (m = g.match(/\Acommand\((.+)\)\z/)) && (target == m[1] || target.start_with?("#{m[1]} ")) }
     end
 
-    def hook_denied?(tool, target)
-      @hook_denies.any? do |g|
+    def hook_denied?(tool, target) = matches?(@hook_denies, tool, target)
+
+    def matches?(list, tool, target)
+      list.any? do |g|
         m = g.match(/\A(\w+)\((.+)\)\z/) or next false
         kind = m[1] == "command" ? "run_command" : m[1]
-        kind == tool && (target == m[2] || target.start_with?("#{m[2]} "))
+        sep = kind == "run_command" ? " " : "/" # commands match by word prefix, paths by directory
+        kind == tool && (target == m[2] || target.start_with?("#{m[2].chomp(sep)}#{sep}"))
       end
     end
 

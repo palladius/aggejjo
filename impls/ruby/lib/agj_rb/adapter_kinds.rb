@@ -40,7 +40,7 @@ module AgjRb
         answers = Array(req["answers"]).dup # one queue for every ask; empty = deny
         approve = ->(d) { Approval.scripted(answers).call(d) }
         on_grant = ->(g) { Grants.new.add!(g, project: ws) rescue ArgumentError }
-        gate = Gate.for_workspace(ws, grants: Grants.new.effective(ws))
+        gate = Gate.for_workspace(ws, **Grants.new.gate_kwargs(ws))
         if live?(req)
           backend = sdk(req, Instructions.load(ws), gate: gate, approve: approve, on_grant: on_grant)
           answer = +""

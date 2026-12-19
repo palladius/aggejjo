@@ -2,6 +2,11 @@
 
 All notable changes to **Aggejjo (`agj`)** are documented in this file.
 
+## [0.10.1] - 2026-12-19
+
+### Added
+- 💎🎟️ agj-rb honours agy `deny` / `ask` grants (global config, agy project file, repo `.agents/settings.json` whose `allow` is ignored): deny -> ⛔, ask -> at least 🟠 `ask-grant` (agy precedence: ask beats allow), so `import agy` actually changes what the gate does. Path grants match by directory (`write_file(/srv/app)` covers `/srv/app/x.rb`, not `/srv/apple.rb`).
+
 ## [0.10.0] - 2026-12-19
 
 ### Added

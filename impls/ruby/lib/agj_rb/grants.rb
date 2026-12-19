@@ -7,6 +7,10 @@
     global : config/config.json        -> userSettings.globalPermissionGrants.allow
     project: config/projects/<uuid>.json -> {id, name: <abs path>, permissionGrants: {permissionGrants: {allow}}}
 
+    repo   : <project>/.agents/settings.json -> permissions.{deny,ask}; `allow` is IGNORED
+             (a cloned repo can't approve itself)
+  `deny` grants feed the gate's ⛔ hook-deny step, `ask` grants make a match at least 🟠.
+
   Guardrails (stricter than agy): destructive binaries and prefix-defeating shapes
   (`rm`, `git rm`, `dd`, `$(…)`, `xargs`, `sh -c` …) are refused, never written.
 =end
@@ -28,6 +32,18 @@ module AgjRb
 
     # Global grants plus the ones of this project: what the gate should honour here.
     def effective(project = Dir.pwd) = (allow | allow(project: project))
+
+    # deny / ask from global config, the agy project file and the repo's .agents/settings.json
+    def effective_kind(kind, project = Dir.pwd)
+      repo = Home.read_json(File.join(project, ".agents", "settings.json")).dig("permissions", kind) || []
+      [global.dig("userSettings", "globalPermissionGrants", kind), project_file(project).last.dig("permissionGrants", "permissionGrants", kind), repo]
+        .flat_map { Array(_1) }.uniq
+    end
+
+    # Everything the gate needs to honour the grants of this project.
+    def gate_kwargs(project = Dir.pwd)
+      { grants: effective(project), hook_denies: effective_kind("deny", project), asks: effective_kind("ask", project) }
+    end
 
     def add!(grant, project: nil)
       validate!(grant)

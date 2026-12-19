@@ -46,4 +46,24 @@ class GrantsTest < Minitest::Test
     assert_empty store.allow
     assert_equal "dark", config.dig("userSettings", "themeMode")
   end
+
+  def test_deny_and_ask_grants_reach_the_gate_and_repo_allow_is_ignored
+    project = Dir.mktmpdir("proj")
+    FileUtils.mkdir_p(File.join(project, ".agents"))
+    File.write(File.join(project, ".agents", "settings.json"),
+               JSON.generate(permissions: { deny: ["command(curl)"], ask: ["command(make)"], allow: ["command(rm)"] }))
+    store.add!("command(make)") # an allow grant does not beat an ask grant (agy precedence)
+    kw = store.gate_kwargs(project)
+    assert_equal ["command(curl)"], kw[:hook_denies]
+    assert_equal ["command(make)"], kw[:asks]
+    refute_includes kw[:grants], "command(rm)", "a cloned repo can't approve itself"
+    gate = AgjRb::Gate.new(**kw)
+    assert_equal [:orange, :"ask-grant"], gate.evaluate(tool: "run_command", command: "make all", p_safe: 0.95).then { [_1.light, _1.rule] }
+    assert_equal :blocked, gate.evaluate(tool: "run_command", command: "curl example.com", p_safe: 0.95).light
+    path_gate = AgjRb::Gate.new(asks: ["write_file(/srv/app)"])
+    assert_equal :orange, path_gate.evaluate(tool: "write_file", path: "/srv/app/x.rb", p_safe: 0.95).light
+    assert_equal :green, path_gate.evaluate(tool: "write_file", path: "/srv/apple.rb", p_safe: 0.95).light
+  ensure
+    FileUtils.rm_rf(project)
+  end
 end
