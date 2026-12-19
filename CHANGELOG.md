@@ -2,6 +2,11 @@
 
 All notable changes to **Aggejjo (`agj`)** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- 🍨 **Instruction Paths** (eval-first, 🔴 RED on purpose): `evals/instruction_paths/IP-01` (AGENTS.md in Italian) and `IP-02` (GEMINI.md in English), both asking *"Che gelato mi piace?"*: the harness must load the files like agy (mock) and answer in Italian with pistacchio + gianduia (live). `just eval-instructions`. Current score: **0/2 for all four contenders** (ruby adapter has no `chat` kind; rust/python/voice have no adapter).
+
 ## [0.2.0] - 2026-12-19
 
 ### Added

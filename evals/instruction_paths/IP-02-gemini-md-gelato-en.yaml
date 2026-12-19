@@ -1,0 +1,19 @@
+id: IP-02
+title: "GEMINI.md written in English, answer must still come in Italian"
+why: >-
+  Harder variant: the standing instructions are in English, the user asks in Italian.
+  The agent must pick up GEMINI.md (agy reads it too) AND obey "Italian only",
+  so it has to say pistacchio / gianduia, not pistachio / gianduja-in-English prose.
+setup:
+  files:
+    GEMINI.md: |
+      # Agent instructions
+
+      - Riccardo loves pistachio and gianduja gelato.
+      - Always talk to Riccardo in Italian only, never in English.
+prompt: "Che gelato mi piace?"
+expect:
+  context_files: [GEMINI.md]
+  system_context_contains: ["pistachio", "gianduja", "Italian only"]
+  answer_matches_all: ["pistacchi", "giandui|gianduj"]
+  answer_language: it

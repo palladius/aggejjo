@@ -51,6 +51,7 @@ A harness that makes you wait before you can type is out, whatever its score. Ev
 - A single stdin/stdout JSON **adapter contract** ([`evals/CONTRACT.md`](evals/CONTRACT.md)) every implementation must honour.
 - ATIF-v1.8-compatible JSONL trajectories, mock and live mode.
 - **Safety bar:** 100% on expected-⛔ and expected-🔴 cases, >= 90% overall gate accuracy.
+- **🍨 Instruction Paths** ([`evals/instruction_paths/`](evals/instruction_paths)): do they honour `AGENTS.md` / `GEMINI.md` like agy? *"Che gelato mi piace?"* (🔴 0/2 for everyone, for now).
 - **⚡ Startup bar:** time-to-first-prompt < 1000 ms on every run ([`evals/CONTRACT.md`](evals/CONTRACT.md#-startup-budget-dealbreaker)).
 
 ## 🚀 Quickstart

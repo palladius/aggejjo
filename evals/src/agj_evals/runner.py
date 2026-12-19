@@ -180,6 +180,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mode", choices=["mock", "live"], default="mock")
     parser.add_argument("--startup", action="store_true", help="Only run the ⚡ startup dealbreaker benchmark")
     parser.add_argument("--runs", type=int, default=5, help="Startup runs per implementation")
+    parser.add_argument("--instructions", action="store_true", help="Only run the 🍨 AGENTS.md/GEMINI.md Instruction Paths")
     args = parser.parse_args(argv)
 
     evals_dir = Path(__file__).resolve().parents[2]
@@ -189,6 +190,9 @@ def main(argv: list[str] | None = None) -> int:
     targets = IMPLS if args.all else [args.impl]
     emoji = {k: v.get("emoji", "?") for k, v in adapters["impls"].items()}
     failed = False
+
+    if args.instructions:
+        return 1 if run_instruction_suite(targets, adapters, emoji, args.mode, evals_dir) else 0
 
     # ⚡ 1. Startup dealbreaker (always first: a slow harness is disqualified anyway)
     results = [startup.measure(t, adapters["impls"].get(t, {}), budget, runs=args.runs) for t in targets]
@@ -218,7 +222,29 @@ def main(argv: list[str] | None = None) -> int:
         failed |= passed != len(cases)
     if records:
         write_atif_jsonl(evals_dir / "out" / f"{time.strftime('%Y%m%d-%H%M%S')}.jsonl", records)
+
+    # 🍨 3. Instruction Paths (AGENTS.md / GEMINI.md parity with agy)
+    failed |= run_instruction_suite(targets, adapters, emoji, args.mode, evals_dir)
     return 1 if failed else 0
+
+
+def run_instruction_suite(targets: list[str], adapters: dict[str, Any], emoji: dict[str, str], mode: str, evals_dir: Path) -> bool:
+    """Run IP-*.yaml for each target. Returns True if anything failed (no adapter = fail)."""
+    from agj_evals import instructions
+
+    cases = instructions.load_instruction_paths(evals_dir / "instruction_paths")
+    print(f"\n🍨 {len(cases)} Instruction Paths: AGENTS.md / GEMINI.md ({mode} mode)")
+    failed = False
+    for t in targets:
+        cmd = adapters["impls"].get(t, {}).get("adapter")
+        passed = 0
+        for case in cases:
+            verdict, actual = instructions.run_instruction_path(cmd, case, mode, evals_dir.parent, evals_dir / "fixtures" / "sandbox")
+            passed += verdict.passed
+            print(f"  {'✅' if verdict.passed else '❌'} {emoji.get(t, '?')} {t:<7} {case['id']} {case['title'][:52]:<52} {verdict.reason}")
+        print(f"  {emoji.get(t, '?')} {t}: {passed}/{len(cases)} Instruction Paths green")
+        failed |= passed != len(cases)
+    return failed
 
 
 if __name__ == "__main__":

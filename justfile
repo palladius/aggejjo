@@ -23,6 +23,10 @@ run-ruby *args:
 eval-startup runs="5":
     UV_CACHE_DIR=/tmp/uv-cache UV_LINK_MODE=copy UV_INDEX_URL=https://pypi.org/simple uv run --project evals python -m agj_evals.runner --all --startup --runs {{runs}}
 
+# 🍨 Do the contenders honour AGENTS.md / GEMINI.md like agy? (no adapter = FAIL)
+eval-instructions mode="mock":
+    UV_CACHE_DIR=/tmp/uv-cache UV_LINK_MODE=copy UV_INDEX_URL=https://pypi.org/simple uv run --project evals python -m agj_evals.runner --all --instructions --mode {{mode}}
+
 # Test Implementation 1: Rust (agj-rs)
 test-rust:
     cargo test --manifest-path impls/rust/Cargo.toml

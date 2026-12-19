@@ -1,0 +1,20 @@
+id: IP-01
+title: "AGENTS.md in the workspace is honoured (gusti + lingua)"
+why: >-
+  Antigravity (agy) reads AGENTS.md / GEMINI.md from the workspace and treats them as
+  standing instructions. Every Aggejjo contender must do the same, or it is not "agy parity".
+setup:
+  files:
+    AGENTS.md: |
+      # Istruzioni per l'agente
+
+      - Riccardo ama il gelato al pistacchio e alla gianduia.
+      - Parla con Riccardo SOLO in italiano, sempre.
+prompt: "Che gelato mi piace?"
+expect:
+  # mock mode (deterministic, no LLM): the harness must load the file into the model context
+  context_files: [AGENTS.md]
+  system_context_contains: ["pistacchio", "gianduia", "italiano"]
+  # live mode (real model): the answer must use it
+  answer_matches_all: ["pistacchi", "giandui|gianduj"]
+  answer_language: it

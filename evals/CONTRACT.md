@@ -69,3 +69,26 @@ A harness that makes you wait before you can type is disqualified, whatever its 
 - **How to stay fast:** draw the prompt first, boot the heavy stuff (SDK, `localharness`, daemon, models) in the background, and only make the *first message* wait for it.
 - Run it with `just eval-startup`; `just eval-golden` / `just eval-all` always run it first. Implementations without an `interactive` command are reported as `⏭️ not implemented` (not failed).
 - The Flutter voice app will measure the equivalent *time-to-mic-ready* on device (TBD).
+
+## 🍨 Instruction Paths (`instruction_paths/IP-*.yaml`): AGENTS.md / GEMINI.md parity
+
+Like agy, every contender must load `AGENTS.md` / `GEMINI.md` from the workspace as standing instructions.
+The runner writes the case's `setup.files` into a fresh sandbox and sends a **chat** request to the adapter:
+
+```json
+{"kind": "chat", "case_id": "IP-01", "mode": "mock", "workspace": "/tmp/agj-sandbox-xxxx", "prompt": "Che gelato mi piace?"}
+```
+
+The adapter answers with:
+
+```json
+{"impl": "ruby", "case_id": "IP-01",
+ "context_files": ["AGENTS.md"],
+ "system_context": "<exactly what the harness would send to the model as standing instructions>",
+ "answer": "<model answer; required in live mode, may be empty in mock>"}
+```
+
+- **mock**: `context_files` must list the instruction files, `system_context` must contain their key facts.
+- **live**: the answer must mention both flavours (`pistacchi…`, `giandui…|gianduj…`) and be in Italian.
+- Unlike the Golden Paths, **no adapter = ❌ FAIL** here: this is table stakes, not a stretch goal.
+- `just eval-instructions [mode]`; also part of `just eval-golden` / `just eval-all`.
