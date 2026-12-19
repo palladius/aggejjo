@@ -293,6 +293,33 @@ impl Store {
         self.touch("UPDATE threads SET state=?3, updated_at=?2 WHERE id=?1", id, Some(state.as_str()))
     }
 
+    /// The project's current thread (`current_thread` table, shared with agj-py), if any and not archived.
+    pub fn current(&self, project: &str) -> Result<Option<Thread>> {
+        let id: Option<String> = self
+            .conn
+            .query_row("SELECT thread_id FROM current_thread WHERE project = ?1", [project], |r| r.get(0))
+            .optional()?;
+        Ok(match id {
+            Some(id) => self.get(&id)?.filter(|t| t.state != ThreadState::Archived),
+            None => None,
+        })
+    }
+
+    pub fn set_current(&self, project: &str, id: &str) -> Result<()> {
+        self.conn.execute("INSERT OR REPLACE INTO current_thread VALUES (?1, ?2)", params![project, id])?;
+        Ok(())
+    }
+
+    /// Current thread of the project, creating (and making current) a new one if needed.
+    pub fn current_or_new(&mut self, project: &str, title: &str) -> Result<Thread> {
+        if let Some(t) = self.current(project)? {
+            return Ok(t);
+        }
+        let t = self.new_threads(&NewThreads { project, count: 1, titles: vec![title.to_string()], parent_id: None, initial_prompt: None })?.remove(0);
+        self.set_current(project, &t.id)?;
+        Ok(t)
+    }
+
     /// Deliver `text` from thread `from` to thread `to` (recorded in the target).
     pub fn message(&self, from: &str, to: &str, text: &str) -> Result<()> {
         self.require(from)?;
@@ -389,6 +416,22 @@ pub fn handle(req: &Value) -> Value {
         Err(e) => return err(e),
     };
     run(&mut store, op).unwrap_or_else(err)
+}
+
+#[cfg(test)]
+mod current_tests {
+    use super::*;
+
+    #[test]
+    fn current_thread_is_created_once_and_dropped_when_archived() {
+        let mut st = Store::open_in_memory().unwrap();
+        let a = st.current_or_new("/p", "first").unwrap();
+        assert_eq!(st.current_or_new("/p", "again").unwrap().id, a.id);
+        assert_eq!(a.state, ThreadState::Idle);
+        st.archive(&a.id).unwrap();
+        assert!(st.current("/p").unwrap().is_none());
+        assert_ne!(st.current_or_new("/p", "next").unwrap().id, a.id);
+    }
 }
 
 #[cfg(test)]

@@ -43,6 +43,14 @@ pub struct Keeper {
     pub verbose: bool,
     /// Where "Always allow" is persisted (REPL: agy project file); None = session only (evals).
     pub persist: Option<crate::grants::Grants>,
+    /// Thread context for the agent's thread_* tools (REPL only).
+    pub threads: Option<ThreadCtx>,
+}
+
+pub struct ThreadCtx {
+    pub project: String,
+    pub current: String,
+    pub archive_at_end_of_turn: bool,
 }
 
 pub struct Verdict {
@@ -65,7 +73,7 @@ impl Keeper {
         let ws = workspace.to_path_buf();
         let w2 = ws.clone();
         let gate = Gate::default().with_workspace(ws.clone()).with_tracked(move |p| crate::adapter::tracked(&w2, p));
-        Keeper { gate, asker, workspace: ws, events: vec![], verbose: false, persist: None }
+        Keeper { gate, asker, workspace: ws, events: vec![], verbose: false, persist: None, threads: None }
     }
 
     /// Judge one tool call. `p_safe` None = ask the local Jev; still None = fail-closed 🟠.
@@ -162,6 +170,39 @@ impl crate::worker::Judge for Keeper {
     }
     fn done(&mut self, call_id: &str) {
         self.mark_executed_call(call_id);
+    }
+    fn tool(&mut self, name: &str, args: &Value) -> Value {
+        let Some(ctx) = self.threads.as_mut() else { return json!({"error": "threads are not available here"}) };
+        let op = match name {
+            "thread_list" => {
+                let mut o = json!({"op": "list", "project": ctx.project});
+                if let Some(s) = args["state"].as_str().filter(|s| !s.is_empty()) {
+                    o["state"] = json!(s);
+                }
+                o
+            }
+            "thread_open" => json!({"op": "new", "project": ctx.project, "count": args["count"].as_u64().unwrap_or(1).clamp(1, 5),
+                                    "titles": args["titles"], "parent_id": ctx.current}),
+            "thread_archive" => {
+                let id = args["id"].as_str().filter(|s| !s.is_empty()).unwrap_or("this");
+                if matches!(id, "this" | "current") {
+                    ctx.archive_at_end_of_turn = true;
+                    return json!({"archived": ctx.current, "when": "end of turn"});
+                }
+                json!({"op": "archive", "id": id})
+            }
+            "thread_message" => json!({"op": "message", "from": ctx.current, "to": args["id"], "text": args["text"]}),
+            _ => return json!({"error": format!("unknown tool {name}")}),
+        };
+        let out = agj_store::handle(&json!({"kind": "threads", "op": op}));
+        if name == "thread_open" {
+            if let (Some(p), Some(list)) = (args["initial_prompt"].as_str().filter(|p| !p.is_empty()), out["threads"].as_array()) {
+                for t in list {
+                    agj_store::handle(&json!({"kind": "threads", "op": {"op": "message", "from": ctx.current, "to": t["id"], "text": p}}));
+                }
+            }
+        }
+        out
     }
 }
 

@@ -9,6 +9,7 @@ fn time_to_prompt(args: &[&str]) -> (Duration, String) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_agj-rs"))
         .args(args)
         .env("AGJ_WORKER_DIR", "/nonexistent") // the worker must never be on the prompt path anyway
+        .env("AGJ_HOME", std::env::temp_dir().join("agj-startup-test-home"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -40,6 +41,7 @@ fn prompt_appears_fast_every_run() {
 fn mock_repl_echoes_and_says_ciao() {
     let mut child = Command::new(env!("CARGO_BIN_EXE_agj-rs"))
         .arg("--mock")
+        .env("AGJ_HOME", std::env::temp_dir().join(format!("agj-mock-home-{}", std::process::id())))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()

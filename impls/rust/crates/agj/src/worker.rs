@@ -22,6 +22,10 @@ pub struct Worker {
 pub trait Judge {
     fn judge(&mut self, name: &str, args: &Value, call_id: &str) -> (bool, String);
     fn done(&mut self, _call_id: &str) {}
+    /// Rust-side custom tools (thread_*) the worker exposes to the model.
+    fn tool(&mut self, name: &str, _args: &Value) -> Value {
+        json!({"error": format!("tool {name} is not available here")})
+    }
 }
 
 /// Refuses everything (used when nobody is there to approve).
@@ -62,6 +66,11 @@ pub fn model() -> Option<String> {
 
 impl Worker {
     pub fn spawn(workspace: &Path, system_instructions: &str) -> Result<Worker, String> {
+        Worker::spawn_with(workspace, system_instructions, false)
+    }
+
+    /// `rust_tools`: expose the thread_* agent tools (answered by Rust over stdio).
+    pub fn spawn_with(workspace: &Path, system_instructions: &str, rust_tools: bool) -> Result<Worker, String> {
         let dir = worker_dir().ok_or("agj_worker.py not found (set AGJ_WORKER_DIR)")?;
         let mut cmd = Command::new(std::env::var("AGJ_UV").unwrap_or_else(|_| "uv".into()));
         cmd.args(["run", "-q", "--project"]).arg(&dir).arg("python").arg(dir.join("agj_worker.py"));
@@ -90,7 +99,8 @@ impl Worker {
             }
         });
         let mut w = Worker { child, stdin, rx, next_id: 0, state: State::Booting, conversation_id: None };
-        w.send(json!({"op": "init", "workspace": workspace, "system_instructions": system_instructions, "model": model()}))?;
+        w.send(json!({"op": "init", "workspace": workspace, "system_instructions": system_instructions, "model": model(),
+                      "rust_tools": rust_tools}))?;
         Ok(w)
     }
 
@@ -148,6 +158,11 @@ impl Worker {
                     let call_id = v["call_id"].as_str().unwrap_or("").to_string();
                     let (allow, message) = judge.judge(v["name"].as_str().unwrap_or(""), &v["args"], &call_id);
                     self.send(json!({"op": "verdict", "call_id": call_id, "allow": allow, "message": message}))?;
+                    continue;
+                }
+                Some("rust_tool") => {
+                    let result = judge.tool(v["name"].as_str().unwrap_or(""), &v["args"]);
+                    self.send(json!({"op": "tool_result", "call_id": v["call_id"], "result": result}))?;
                     continue;
                 }
                 Some("tool_done") => {

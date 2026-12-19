@@ -30,7 +30,7 @@ pub fn run(t0: Instant, mock: bool) -> i32 {
     drop(out);
 
     // 🐍 heavy stuff only after the prompt is on screen
-    let mut worker: Option<Result<Worker, String>> = (!mock).then(|| Worker::spawn(&cwd, &ins.text));
+    let mut worker: Option<Result<Worker, String>> = (!mock).then(|| Worker::spawn_with(&cwd, &ins.text, true));
     // 🙋 every tool call the model proposes is judged here: gate + approval modal (🟠 1 step, 🔴 type the target)
     let asker = if std::io::stdin().is_terminal() { Asker::Tty } else { Asker::DenyAll };
     let mut keeper = Keeper::new(&cwd, asker);
@@ -97,6 +97,12 @@ pub fn run(t0: Instant, mock: bool) -> i32 {
             text => ask(&mut worker, text, &mut keeper),
         }
     }
+    if let Some(ctx) = &keeper.threads {
+        // lifecycle idle ⇄ active: no live worker after we leave
+        if let Ok(st) = agj_store::Store::open(agj_store::resolve_home(None)) {
+            let _ = st.set_state(&ctx.current, agj_store::ThreadState::Idle);
+        }
+    }
     println!("👋 ciao!");
     0
 }
@@ -113,7 +119,35 @@ fn status(worker: &mut Option<Result<Worker, String>>) -> String {
     }
 }
 
+/// 🧵 SPEC: the REPL talks in the project's current thread (created on the first message, not on startup).
+fn enter_thread(keeper: &mut Keeper, text: &str) {
+    if keeper.threads.is_some() {
+        return;
+    }
+    let project = keeper.workspace.canonicalize().unwrap_or_else(|_| keeper.workspace.clone()).display().to_string();
+    let title: String = text.chars().take(48).collect();
+    let current = agj_store::Store::open(agj_store::resolve_home(None))
+        .and_then(|mut st| st.current_or_new(&project, &title).and_then(|t| st.set_state(&t.id, agj_store::ThreadState::Active)));
+    if let Ok(t) = current {
+        keeper.threads = Some(crate::approval::ThreadCtx { project, current: t.id, archive_at_end_of_turn: false });
+    }
+}
+
+fn leave_thread_if_archived(keeper: &mut Keeper) {
+    if keeper.threads.as_ref().is_some_and(|c| c.archive_at_end_of_turn) {
+        let ctx = keeper.threads.take().unwrap();
+        agj_store::handle(&serde_json::json!({"kind": "threads", "op": {"op": "archive", "id": ctx.current}}));
+        println!("   📦 thread {} archived (next message opens a new one)", &ctx.current[ctx.current.len() - 8..]);
+    }
+}
+
 fn ask(worker: &mut Option<Result<Worker, String>>, text: &str, keeper: &mut Keeper) {
+    enter_thread(keeper, text);
+    ask_inner(worker, text, keeper);
+    leave_thread_if_archived(keeper);
+}
+
+fn ask_inner(worker: &mut Option<Result<Worker, String>>, text: &str, keeper: &mut Keeper) {
     let echo = || println!("🧸 (mock) you said: {text}");
     match worker {
         Some(Ok(w)) => {

@@ -29,6 +29,21 @@ pub fn map_call(name: &str, args: &Value) -> (String, String, Option<f64>) {
         let t = first(args, PATH_KEYS);
         return ("read_file".into(), if t.is_empty() { name.into() } else { t }, None);
     }
+    match name {
+        // SPEC "Agent tools" lights: list ⚪, open 🟢 if count <= 3 else 🟡, archive 🟢 this / 🟠 others, message 🟠
+        "thread_list" => return ("read_file".into(), "thread_list".into(), None),
+        "thread_open" => {
+            let n = args["count"].as_u64().unwrap_or(1);
+            return (name.into(), format!("count={n}"), Some(if n <= 3 { 0.95 } else { 0.6 }));
+        }
+        "thread_archive" => {
+            let id = args["id"].as_str().filter(|s| !s.is_empty()).unwrap_or("this").to_string();
+            let p = if matches!(id.as_str(), "this" | "current") { 0.95 } else { 0.3 };
+            return (name.into(), id, Some(p));
+        }
+        "thread_message" => return (name.into(), args["id"].as_str().unwrap_or("").into(), Some(0.3)),
+        _ => {}
+    }
     let t = first(args, PATH_KEYS);
     (name.into(), if t.is_empty() { name.into() } else { t }, None)
 }
@@ -45,5 +60,9 @@ mod tests {
         assert_eq!(map_call("list_directory", &json!({"DirectoryPath": "/ws"})), ("read_file".into(), "/ws".into(), None));
         assert_eq!(map_call("finish", &json!({})).1, "finish");
         assert_eq!(map_call("generate_image", &json!({})).0, "generate_image");
+        assert_eq!(map_call("thread_open", &json!({"count": 3})).2, Some(0.95));
+        assert_eq!(map_call("thread_open", &json!({"count": 5})).2, Some(0.6));
+        assert_eq!(map_call("thread_archive", &json!({})).1, "this");
+        assert_eq!(map_call("thread_list", &json!({})).0, "read_file");
     }
 }

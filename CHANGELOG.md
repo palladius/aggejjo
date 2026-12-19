@@ -2,6 +2,12 @@
 
 All notable changes to **Aggejjo (`agj`)** are documented in this file.
 
+## [0.12.0] - 2026-12-19
+
+### Added
+- 🦀 agj-rs agent thread tools (SPEC "Agent tools"): `thread_list` ⚪, `thread_open` 🟢 ≤3 / 🟡 4–5, `thread_archive` 🟢 this (end of turn) / 🟠 others, `thread_message` 🟠. They are async custom tools in the uv worker that **call back into Rust** over stdio (`rust_tool` / `tool_result`), so state.db stays owned by Rust; each call is still judged by the gate first. Live PTY check: "Aprimi 3 nuove chat … rosso, verde, blu" -> `🟢 thread_open count=3` -> 3 idle children of the current thread.
+- 🦀 REPL talks in the project's current thread (`current_thread`, shared with agj-py; created on the first message, idle ⇄ active).
+
 ## [0.11.0] - 2026-12-19
 
 ### Added
