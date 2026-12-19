@@ -124,6 +124,34 @@ fn print_thread(t: &Value, full: bool) {
     }
 }
 
+/// `agj-rs audit [--limit 20] [--json]`: the last gate decisions (SPEC step 9).
+pub fn audit(args: &[String]) -> i32 {
+    let limit = opt(args, "--limit").and_then(|n| n.parse().ok()).unwrap_or(20);
+    let rows = agj_store::Store::open(agj_store::resolve_home(None)).and_then(|st| st.audit_log(limit));
+    match rows {
+        Ok(rows) if flag(args, "--json") => println!("{}", json!(rows)),
+        Ok(rows) => {
+            for r in rows.iter().rev() {
+                let emoji = match r["light"].as_str() {
+                    Some("white") => "⚪",
+                    Some("green") => "🟢",
+                    Some("yellow") => "🟡",
+                    Some("orange") => "🟠",
+                    Some("red") => "🔴",
+                    _ => "⛔",
+                };
+                let ran = if r["executed"] == json!(true) { "ran" } else { "—" };
+                println!("   {emoji} {:<12} {:<40} {:<26} {ran}", r["tool"].as_str().unwrap_or(""), r["target"].as_str().unwrap_or(""), r["rule"].as_str().unwrap_or(""));
+            }
+        }
+        Err(e) => {
+            eprintln!("💥 {e}");
+            return 1;
+        }
+    }
+    0
+}
+
 pub fn grants(args: &[String]) -> i32 {
     let pos = positional(args);
     let g = crate::grants::Grants::new(std::path::Path::new(&cwd()), None);

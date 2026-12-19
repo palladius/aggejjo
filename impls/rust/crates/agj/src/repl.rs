@@ -144,6 +144,7 @@ fn leave_thread_if_archived(keeper: &mut Keeper) {
 fn ask(worker: &mut Option<Result<Worker, String>>, text: &str, keeper: &mut Keeper) {
     enter_thread(keeper, text);
     ask_inner(worker, text, keeper);
+    keeper.flush_audit(None);
     leave_thread_if_archived(keeper);
 }
 

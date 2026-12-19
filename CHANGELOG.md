@@ -2,6 +2,12 @@
 
 All notable changes to **Aggejjo (`agj`)** are documented in this file.
 
+## [0.13.0] - 2026-12-19
+
+### Added
+- 🦀 agj-rs `daemon start|stop|status|run` (SPEC "single source of truth"): JSON lines on `$AGJ_HOME/agj.sock` (0600), methods `ping`, `gate` (grants applied, audited), `threads`, `stop`; concurrent clients.
+- 🦀 SPEC step 9 **audit**: every gate decision (REPL turns, live_gate, daemon) lands in `gate_decisions` in `state.db` (ts, thread, tool, target, P_safe, light, decision, rule, answer, executed, latency, impl); `agj-rs audit [--limit N] [--json]`.
+
 ## [0.12.0] - 2026-12-19
 
 ### Added

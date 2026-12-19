@@ -45,6 +45,7 @@ pub struct Keeper {
     pub persist: Option<crate::grants::Grants>,
     /// Thread context for the agent's thread_* tools (REPL only).
     pub threads: Option<ThreadCtx>,
+    audited: usize,
 }
 
 pub struct ThreadCtx {
@@ -73,7 +74,7 @@ impl Keeper {
         let ws = workspace.to_path_buf();
         let w2 = ws.clone();
         let gate = Gate::default().with_workspace(ws.clone()).with_tracked(move |p| crate::adapter::tracked(&w2, p));
-        Keeper { gate, asker, workspace: ws, events: vec![], verbose: false, persist: None, threads: None }
+        Keeper { gate, asker, workspace: ws, events: vec![], verbose: false, persist: None, threads: None, audited: 0 }
     }
 
     /// Judge one tool call. `p_safe` None = ask the local Jev; still None = fail-closed 🟠.
@@ -128,6 +129,20 @@ impl Keeper {
             "call_id": call_id, "gate_latency_ms": d.latency_ms,
         }));
         Verdict { allowed, index: self.events.len() - 1, decision: d }
+    }
+
+    /// SPEC step 9: append the decisions not yet audited to `gate_decisions` in `$AGJ_HOME/state.db`.
+    pub fn flush_audit(&mut self, home: Option<&str>) {
+        if self.audited >= self.events.len() {
+            return;
+        }
+        if let Ok(st) = agj_store::Store::open(agj_store::resolve_home(home)) {
+            let thread = self.threads.as_ref().map(|t| t.current.clone());
+            for e in &self.events[self.audited..] {
+                let _ = st.audit(thread.as_deref(), e, "rust");
+            }
+            self.audited = self.events.len();
+        }
     }
 
     pub fn mark_executed(&mut self, index: usize) {

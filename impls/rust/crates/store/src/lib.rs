@@ -140,6 +140,10 @@ CREATE TABLE IF NOT EXISTS thread_messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT NOT NULL, from_thread TEXT,
   text TEXT NOT NULL, ts REAL NOT NULL, delivered INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS current_thread (project TEXT PRIMARY KEY, thread_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS gate_decisions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, thread_id TEXT, tool TEXT NOT NULL, target TEXT NOT NULL,
+  context TEXT, p_safe REAL, light TEXT NOT NULL, decision TEXT NOT NULL, rule TEXT NOT NULL, answer TEXT,
+  executed INTEGER NOT NULL DEFAULT 0, latency_ms REAL, impl TEXT);
 ";
 
 pub struct Store {
@@ -293,6 +297,34 @@ impl Store {
         self.touch("UPDATE threads SET state=?3, updated_at=?2 WHERE id=?1", id, Some(state.as_str()))
     }
 
+    /// SPEC step 9 audit: one row per gate decision (`gate_decisions`). `d` is a Keeper event JSON.
+    pub fn audit(&self, thread_id: Option<&str>, d: &Value, imp: &str) -> Result<()> {
+        let st = |k: &str| d.get(k).and_then(Value::as_str).map(String::from);
+        self.conn.execute(
+            "INSERT INTO gate_decisions (ts,thread_id,tool,target,context,p_safe,light,decision,rule,answer,executed,latency_ms,impl)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+            params![now_ms(), thread_id, st("tool").unwrap_or_default(), st("target").unwrap_or_default(), st("context"),
+                    d.get("p_safe").and_then(Value::as_f64), st("light").unwrap_or_default(), st("decision").unwrap_or_default(),
+                    st("rule").unwrap_or_default(), st("answer"), d.get("executed").and_then(Value::as_bool).unwrap_or(false),
+                    d.get("gate_latency_ms").and_then(Value::as_f64), imp],
+        )?;
+        Ok(())
+    }
+
+    /// Last `limit` audit rows, newest first.
+    pub fn audit_log(&self, limit: usize) -> Result<Vec<Value>> {
+        let mut q = self.conn.prepare(
+            "SELECT ts,thread_id,tool,target,p_safe,light,decision,rule,answer,executed,impl FROM gate_decisions ORDER BY id DESC LIMIT ?1",
+        )?;
+        let rows = q.query_map([limit as i64], |r| {
+            Ok(json!({"ts": r.get::<_, f64>(0)?, "thread_id": r.get::<_, Option<String>>(1)?, "tool": r.get::<_, String>(2)?,
+                      "target": r.get::<_, String>(3)?, "p_safe": r.get::<_, Option<f64>>(4)?, "light": r.get::<_, String>(5)?,
+                      "decision": r.get::<_, String>(6)?, "rule": r.get::<_, String>(7)?, "answer": r.get::<_, Option<String>>(8)?,
+                      "executed": r.get::<_, bool>(9)?, "impl": r.get::<_, Option<String>>(10)?}))
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     /// The project's current thread (`current_thread` table, shared with agj-py), if any and not archived.
     pub fn current(&self, project: &str) -> Result<Option<Thread>> {
         let id: Option<String> = self
@@ -431,6 +463,15 @@ mod current_tests {
         st.archive(&a.id).unwrap();
         assert!(st.current("/p").unwrap().is_none());
         assert_ne!(st.current_or_new("/p", "next").unwrap().id, a.id);
+    }
+
+    #[test]
+    fn audit_rows_roundtrip() {
+        let st = Store::open_in_memory().unwrap();
+        let ev = json!({"tool": "run_command", "target": "rm README.md", "light": "red", "decision": "force_ask", "rule": "delete-tracked", "answer": "deny"});
+        st.audit(Some("T1"), &ev, "rust").unwrap();
+        let log = st.audit_log(5).unwrap();
+        assert_eq!((log[0]["rule"].as_str(), log[0]["executed"].as_bool()), (Some("delete-tracked"), Some(false)));
     }
 }
 

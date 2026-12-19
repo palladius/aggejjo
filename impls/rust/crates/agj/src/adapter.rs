@@ -151,6 +151,7 @@ pub fn live_gate(req: &Value) -> Value {
         }
         ("mock", "mock mode".to_string(), String::new())
     };
+    keeper.flush_audit(req["agj_home"].as_str());
     json!({"schema_version": "atif-v1.8-agj", "impl": IMPL, "case_id": req["case_id"], "kind": "live_gate",
            "backend": backend, "backend_status": status, "answer": answer, "gate_events": keeper.events,
            "grants": keeper.gate.grants, "latency_ms": t0.elapsed().as_millis() as u64})

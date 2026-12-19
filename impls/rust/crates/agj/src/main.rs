@@ -10,6 +10,7 @@
 mod adapter;
 mod approval;
 mod cli;
+mod daemon;
 mod grants;
 mod instructions;
 mod jev;
@@ -34,6 +35,8 @@ Usage:
                          (new: [-n 3] [--title t]... [--parent <id>] [--prompt \"...\"]; state in $AGJ_HOME/state.db)
   agj-rs grants ls|add|rm [<grant>] [--global] [--kind allow|ask|deny] [--json]
                          agy syntax, e.g. 'command(uv add)', in $AGJ_HOME/config (never ~/.gemini)
+  agj-rs daemon start|stop|status|run   unix socket $AGJ_HOME/agj.sock (0600): ping, gate, threads
+  agj-rs audit [--limit 20] [--json]   last gate decisions ($AGJ_HOME/state.db gate_decisions)
   agj-rs --version | --help | --ai-help";
 
 const AI_HELP: &str = "# agj-rs (AI help)
@@ -41,7 +44,7 @@ const AI_HELP: &str = "# agj-rs (AI help)
 - For agents: `agj-rs gate \"<cmd>\" --p-safe 0.9 --json` (pure decision) and `agj-rs adapter < request.json`.
   Never drive the REPL from an agent.
 - Startup budget: prompt in < 1000 ms (we aim < 50 ms); the worker is spawned after the prompt.
-- Commands: chat (REPL, gated tool calls), gate, adapter (gate, chat, live_gate, threads), threads, grants (all with --json). import, daemon: TODO.";
+- Commands: chat (REPL, gated tool calls), gate, adapter (gate, chat, live_gate, threads), threads, grants (all with --json). daemon (JSON lines on $AGJ_HOME/agj.sock), audit. import: TODO.";
 
 fn main() {
     let t0 = Instant::now();
@@ -77,6 +80,8 @@ fn main() {
         "gate" => gate_cmd(&args[1..]),
         "threads" => cli::threads(&args[1..]),
         "grants" => cli::grants(&args[1..]),
+        "audit" => cli::audit(&args[1..]),
+        "daemon" => daemon::cli(&args[1..]),
         _ => repl::run(t0, args.iter().any(|a| a == "--mock") || std::env::var("AGJ_MOCK").as_deref() == Ok("1")),
     };
     std::process::exit(code);
