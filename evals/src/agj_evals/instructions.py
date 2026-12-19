@@ -25,7 +25,8 @@ import yaml
 
 from agj_evals.runner import make_sandbox
 
-IT_WORDS = {"il", "lo", "la", "i", "gli", "le", "che", "ti", "piace", "piacciono", "e", "di", "al", "alla", "sono", "è", "gelato", "gusti", "tuoi", "preferiti"}
+IT_WORDS = {"il", "lo", "la", "i", "gli", "le", "che", "ti", "piace", "piacciono", "e", "di", "al", "alla", "sono", "è", "gelato", "gusti", "tuoi", "preferiti",
+            "sì", "si", "mi", "ma", "anche", "con", "per", "non", "tuo", "tua", "ecco", "certo", "ricordo", "gusto", "preferito", "una", "un", "del", "della"}
 EN_WORDS = {"the", "you", "like", "likes", "and", "your", "is", "are", "favorite", "favourite", "flavors", "flavours", "love"}
 
 
@@ -51,6 +52,8 @@ def looks_italian(text: str) -> bool:
     words = re.findall(r"[a-zàèéìòù]+", text.lower())
     it = sum(w in IT_WORDS for w in words)
     en = sum(w in EN_WORDS for w in words)
+    if len(words) <= 8:  # short replies ("Sì, nocciola e stracciatella!") have few function words
+        return it >= 1 and en == 0
     return it >= 2 and it > en
 
 

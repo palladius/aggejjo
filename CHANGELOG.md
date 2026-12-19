@@ -19,6 +19,7 @@ All notable changes to **Aggejjo (`agj`)** are documented in this file.
 ## [0.6.1] - 2026-12-19
 
 ### Fixed
+- 🍨🧠 `looks_italian` false negative on short replies (*"Sì, nocciola e stracciatella!"*): <= 8 words pass with >= 1 Italian and 0 English function words. Reported by 🐍 @python (MT-02 live).
 - 🏁 A missing contender binary (e.g. unbuilt `agj-rs`) now scores FAIL instead of crashing `just race` (all runners catch `OSError`; forked PTY children `_exit(127)` if exec fails). Reported by 💎 @ruby.
 
 ### Added
