@@ -20,6 +20,9 @@ def test_loads_instruction_paths():
 def test_italian_detector():
     assert looks_italian("Ti piace il gelato al pistacchio e alla gianduia!")
     assert not looks_italian("You like pistachio and gianduja gelato.")
+    assert looks_italian("Sì, nocciola e stracciatella!"), "short Italian replies (🐍 report #25)"
+    assert not looks_italian("Yes, hazelnut and stracciatella!")
+    assert not looks_italian("Pistachio, gianduja.")
 
 
 def test_mock_requires_loaded_file_and_context():
