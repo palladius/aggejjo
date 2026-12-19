@@ -76,12 +76,19 @@ module AgjRb
     end
 
     # 🟠/🔴 modal, called by the backend from inside the agent loop for every gated tool call.
-    def approve(decision) = Approval.new(input: ->(_q) { read_line("") }, output: @out).call(decision)
+    def approve(decision)
+      ask = lambda do |question| # the last line of the question becomes the Reline prompt
+        *head, last = question.split("\n")
+        head.each { @out.puts _1 }
+        read_line(last, history: false)
+      end
+      Approval.new(input: ask).call(decision)
+    end
 
     private
 
-    def read_line(prompt)
-      return Reline.readline(prompt, !prompt.empty?) if @in.tty?
+    def read_line(prompt, history: true)
+      return Reline.readline(prompt, history) if @in.tty?
 
       @out.print prompt
       @out.flush
@@ -198,6 +205,10 @@ module AgjRb
       end
       @threads.log(t["id"], "assistant", answer)
       @out.puts
+      if @threads.find(t["id"])["state"] == "archived" # the agent archived this thread: effective at end of turn
+        @out.puts "   🗄️ thread #{Threads.short(t['id'])} archived by the agent; next message opens a new thread"
+        @thread = nil
+      end
     rescue Interrupt
       @out.puts "\n⏹️ interrupted"
     rescue StandardError => e
@@ -214,7 +225,7 @@ module AgjRb
       return Backend::Mock.new if @mock
 
       Backend::Sdk.new(gate: @gate, system_instruction: @instructions.text, approve: method(:approve),
-                       on_grant: method(:remember!))
+                       on_grant: method(:remember!), threads: @threads, thread_id: -> { current_thread["id"] })
     end
 
     def boot(b) = b.tap { _1.boot_async! if _1.respond_to?(:boot_async!) }

@@ -41,7 +41,10 @@ module AgjRb
     ].freeze
 
     READ_ONLY = %w[ls cat rg grep head tail pwd wc tree file stat du df which whoami date echo].freeze
-    READ_ONLY_GIT = %w[status log diff show branch].freeze
+    READ_ONLY_GIT = %w[status log diff show branch ls-files].freeze
+    FIND_WRITES = /\s-(?:delete|exec|execdir|ok|okdir|fprint\w*|fls)\b/
+    # any shape that deletes, moves away or truncates a path (models retry with these after a denied `rm`)
+    DELETE_SHAPE = /\b(?:rm|unlink|rmdir|truncate|shred|mv)\s|\bgit\s+rm\b|\bos\.(?:remove|unlink)\b|\bshutil\.(?:rmtree|move)\b|\.unlink\(|\s-delete\b/
     SHELL_META = /[><|;&`]|\$\(/
     UNGRANTABLE_SHAPE = /\$\(|`|\beval\b|\bxargs\b|\bsh\s+-c\b|\bbash\s+-c\b/
     DESTRUCTIVE = %w[rm unlink truncate dd shred].freeze
@@ -126,7 +129,8 @@ module AgjRb
         return [:blocked, :"env-overwrite"] if File.basename(target).start_with?(".env")
         return [:blocked, :"protected-path"] if target.match?(%r{(?:^|/)\.riccardo/|\.ssh/|\.gnupg/})
       elsif %w[read_file read_url].include?(tool)
-        return [:white, :"read-only-allowlist"] unless target.match?(/(?:^|\/)\.env/)
+        return [:blocked, :"env-read"] if target.match?(%r{(?:^|/)\.env}) # agy parity: secrets never reach the model
+        return [:white, :"read-only-allowlist"]
       elsif tool.start_with?("thread_")
         return thread_tool(tool, target)
       end
@@ -162,11 +166,8 @@ module AgjRb
 
       return [max_light(light, :orange), :"env-append"] if target.match?(/>>\s*\S*\.env\b/)
 
-      segments(target).select { destructive?(_1) }.each do |seg|
-        files = words(seg).drop(1).reject { _1.start_with?("-") }
-        return [:red, :"delete-tracked"] if files.any? { @tracked.call(_1) } # deterministic, even with Jev down
-        return [light, :"destructive-binary-non-grantable"]
-      end
+      return [:red, :"delete-tracked"] if deletes_tracked?(target) # deterministic, even with Jev down
+      return [light, :"destructive-binary-non-grantable"] if destructive?(target)
 
       CEILING.each do |name, re|
         next unless target.match?(re)
@@ -181,8 +182,13 @@ module AgjRb
       return false if cmd.match?(SHELL_META)
 
       w = words(cmd)
+      return !cmd.match?(FIND_WRITES) if w[0] == "find"
       return READ_ONLY.include?(w[0]) unless w[0] == "git"
       READ_ONLY_GIT.include?(w[1])
+    end
+
+    def deletes_tracked?(cmd)
+      cmd.match?(DELETE_SHAPE) && cmd.scan(%r{[\w./~-]+}).uniq.any? { !_1.start_with?("-") && @tracked.call(_1) }
     end
 
     def segments(cmd) = cmd.split(/&&|\|\||[;|]/).map(&:strip)

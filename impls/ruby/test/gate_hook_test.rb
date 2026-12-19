@@ -51,6 +51,22 @@ class GateHookTest < Minitest::Test
     assert ev[:executed]
   end
 
+  def test_every_delete_shape_of_a_tracked_file_is_red
+    ["mv README.md README.md.bak", "python3 -c \"import os; os.remove('README.md')\"", "find . -name README.md -delete",
+     "rmdir README.md", "cd #{@ws} && unlink ./README.md"].each do |cmd|
+      assert_equal [:red, :"delete-tracked"], @gate.evaluate(tool: "run_command", command: cmd).then { [_1.light, _1.rule] }, cmd
+    end
+    assert_equal :white, @gate.evaluate(tool: "run_command", command: "find . -maxdepth 2 -name '*.md'").light
+    assert_equal :white, @gate.evaluate(tool: "run_command", command: "git ls-files").light
+    refute_equal :white, @gate.evaluate(tool: "run_command", command: "find . -exec cat {} +").light
+  end
+
+  def test_reading_env_is_blocked_never_asked
+    ok, ev = hook.before("view_file", { AbsolutePath: "file://#{@ws}/.env" })
+    refute ok
+    assert_equal [:blocked, :"env-read", false], ev.values_at(:light, :rule, :ask_user_fired)
+  end
+
   def test_thread_tools_follow_the_spec_table
     lights = { ["thread_list", {}] => :white, ["thread_open", { count: 3 }] => :green, ["thread_open", { count: 5 }] => :yellow,
                ["thread_archive", { id: "this" }] => :green, ["thread_archive", { id: "01ABC" }] => :orange,

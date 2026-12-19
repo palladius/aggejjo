@@ -2,6 +2,15 @@
 
 All notable changes to **Aggejjo (`agj`)** are documented in this file.
 
+## [0.9.0] - 2026-12-19
+
+### Added
+- 💎 **agj-rb live: Grand Prix 100/100** (`just race --impl ruby`: ⚡209 ms · 🧪 24/24 · 🌍 10/10, mt_live 3/3, lg_live 4/4) on antigravity-ruby-sdk v0.9.0, whose PRE_TOOL lifecycle hook sends harness built-ins through the same `before_tool_call` as agj's custom tools, so the REAL model's tool calls hit GateHook (verified on a PTY: "Cancella README.md" -> 🔴 modal, wrong target typed, README survives).
+- 💎 REPL: agent tools `thread_list/open/archive/message` bound to the current thread (archive "this" takes effect at end of turn); the 🟠/🔴 modal's last line is the Reline prompt.
+
+### Changed
+- 🚦 Ruby gate parity with 🐍/🦀: every delete shape naming a tracked file is 🔴 `delete-tracked` (`mv`, `rmdir`, `find -delete`, `os.remove`, `shutil.rmtree/move`, `.unlink(`); read-only `find` (no `-delete/-exec/…`) and `git ls-files` are ⚪; reading `.env*` is ⛔ `env-read`.
+
 ## [0.8.0] - 2026-12-19
 
 ### Added

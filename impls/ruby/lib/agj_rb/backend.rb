@@ -43,13 +43,15 @@ module AgjRb
       attr_reader :status, :boot_ms, :hook
 
       def initialize(gate:, workspace: Dir.pwd, system_instruction: nil, approve: DENY_ASKS, on_grant: ->(_g) {},
-                     tools: nil, log: $stderr)
+                     tools: nil, threads: nil, thread_id: -> {}, log: $stderr)
         @gate = gate
         @workspace = workspace
         @system_instruction = system_instruction
         @approve = approve
         @on_grant = on_grant
         @tools = tools
+        @threads = threads     # 🧵 gives the agent thread_list / thread_open / thread_archive / thread_message
+        @thread_id = thread_id
         @log = log
         @status = "⏳ booting Antigravity SDK in background…"
         @agent = nil
@@ -97,7 +99,7 @@ module AgjRb
         require_relative "tools"
         require_relative "gate_hook"
         Antigravity::Connection::LocalConnection.find_binary! # fail fast if localharness is missing
-        @tools ||= Tools.new(workspace: @workspace)
+        @tools ||= Tools.new(workspace: @workspace, threads: @threads, thread_id: @thread_id)
         @hook = GateHook.new(gate: @gate, approve: @approve, on_grant: @on_grant, log: @log, custom: @tools.names)
         @agent = Antigravity::Agent.new(workspace: @workspace, system_instruction: @system_instruction, auto_logger: false)
         register_tools(@agent)
