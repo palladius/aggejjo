@@ -11,7 +11,7 @@ Establish the shared foundation of `palladius/aggejjo` so three independent impl
    - `justfile` starting with `list` (`just -l`), providing `test`, `eval-golden`, `eval-all`, `test-rust`, `test-python`, `test-voice`.
 2. **Shared Eval & Benchmark Framework (`evals/`):**
    - `evals/fixtures/sandbox/` with `README.md`, `.env` (`FOO=bar`), `src/.gitkeep`.
-   - All 10 Golden Path YAML definitions (`evals/golden_paths/GP-01-*.yaml` .. `GP-10-*.yaml`) matching `/home/riccardo/git/respec/specs/agents/aggejjo/SPEC.md`.
+   - All 10 Golden Path YAML definitions (`evals/golden_paths/GP-01-*.yaml` .. `GP-10-*.yaml`) matching [`respec/.../aggejjo/SPEC.md`](https://github.com/palladius/respec/blob/main/specs/agents/aggejjo/SPEC.md).
    - Adapter contract (`evals/CONTRACT.md` + `evals/runner.py`) defining the JSON protocol every implementation exposes to run gate checks, Golden Paths, and emit ATIF-v1.8-compatible JSONL results to `evals/out/`.
    - Smoke test suite (`evals/tests/test_harness.py`) validating all 10 Golden Path YAMLs, fixture integrity, and adapter schema.
 3. **Three Independent Implementation Skeletons (passing smoke tests):**

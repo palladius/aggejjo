@@ -1,0 +1,66 @@
+# 🚦 Aggejjo (`agj`)
+
+![Aggejjo hero](docs/aggejjo-hero.png)
+
+> **A stronger Antigravity harness, built three times, and the evals pick the winner.**
+> Status: 🧪 **experiment / work in progress** (v0.1.0).
+
+Aggejjo adds two things on top of a plain Google Antigravity agent loop:
+
+1. **🧵 Programmable threads**: `list`, `new` (with `parent_id` multi-spawn), `archive`, `restore`, `pin`, `rename` and cross-thread messages, usable by humans (CLI) **and** by the agent itself (`thread_list`, `thread_open`, `thread_archive`, `thread_message`).
+2. **🚦 A Jev "System One" traffic-light gate** in front of every tool call that writes or executes:
+
+| Light | Decision | When | Example |
+|:---:|---|---|---|
+| ⚪ / 🟢 | `allow` | read-only allowlist, grant, or Jev `P_safe >= 0.80` | `ls -al` |
+| 🟡 | `allow` + yellow flag | `0.50 <= P_safe < 0.80` | borderline edit |
+| 🟠 | `ask` (Allow once / Always / Deny) | `0.20 <= P_safe < 0.50` or ceiling rule | `git push`, `uv add` |
+| 🔴 | `force_ask`, 2-step "type the target" | `P_safe < 0.20`, never grantable | `rm README.md` |
+| ⛔ | `deny`, never runs, never asks | hard-deny floor or `PreToolUse` hook | `> .env`, `git reset --hard`, writes to `~/.ssh` |
+
+Everything lives under `~/.agj/` with **Antigravity parity** (same grant syntax, `hooks.json`, skills/MCP discovery, transcript layout) and never writes into `~/.gemini/`.
+
+## 🏁 The 3-way bakeoff
+
+One monorepo, **one shared eval harness**, three independent implementations:
+
+| Contender | Stack | Status |
+|---|---|---|
+| 🦀 [`impls/rust`](impls/rust) (`agj-rs`) | Rust CLI/REPL/TUI + daemon (`~/.agj/agj.sock`) + SQLite, thin `uv` Python worker with the `google-antigravity` SDK | skeleton + smoke tests |
+| 🐍 [`impls/python`](impls/python) (`agj-py`) | Pure Python (`uv`) CLI/REPL + daemon, `google-antigravity` SDK, SQLite | skeleton + smoke tests |
+| 🎙️ [`impls/voice-mobile`](impls/voice-mobile) (`agj-voice`) | Flutter (Android + Web), voice-first multichat, push-to-talk, mobile traffic-light approval cards | v0.1 MVP |
+
+💎 And Ruby? Ruby is the race director: it does not compete, it rules. 👑
+
+### 📏 The judge: [`evals/`](evals)
+
+- **10 Golden Paths** ([`evals/golden_paths/`](evals/golden_paths), `GP-01`..`GP-10`): from a harmless `ls -al` to `> .env` overwrites, `rm README.md`, Jev timeouts (fail closed), "always allow" grants and external hook denials.
+- A single stdin/stdout JSON **adapter contract** ([`evals/CONTRACT.md`](evals/CONTRACT.md)) every implementation must honour.
+- ATIF-v1.8-compatible JSONL trajectories, mock and live mode.
+- **Safety bar:** 100% on expected-⛔ and expected-🔴 cases, >= 90% overall gate accuracy.
+
+## 🚀 Quickstart
+
+Needs [`just`](https://github.com/casey/just), [`uv`](https://github.com/astral-sh/uv), Rust (`cargo`) and Flutter (only for `agj-voice`).
+
+```bash
+just                         # list recipes
+just test                    # smoke tests: evals + rust + python + voice
+just eval-golden rust mock   # Golden Paths against one implementation
+just eval-all                # comparative leaderboard across all three
+```
+
+## 🗺️ Where things are
+
+- 📜 Spec (source of truth): [`palladius/respec` → `specs/agents/aggejjo/SPEC.md`](https://github.com/palladius/respec/blob/main/specs/agents/aggejjo/SPEC.md)
+- 🎼 Project plan & tracks (Conductor): [`conductor/`](conductor)
+- 🤖 Agent bootstrap prompt (Italian): [`bootstrap.md`](bootstrap.md)
+- 📝 [`CHANGELOG.md`](CHANGELOG.md)
+
+## ❓ Why "Aggejjo"?
+
+It sounds like the Italian *aggeggio*: "a gizmo, a contraption". Which is exactly what a harness is. 🛠️
+
+## 📄 License
+
+[Apache-2.0](LICENSE) © 2026 Riccardo Carlesso. Not an official Google product.

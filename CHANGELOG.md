@@ -2,6 +2,16 @@
 
 All notable changes to **Aggejjo (`agj`)** are documented in this file.
 
+## [0.1.1] - 2026-12-19
+
+### Added
+- 📖 `README.md` (vision, Jev traffic-light table, 3-way bakeoff status, quickstart) with a Nano Banana 3 pixel-arcade hero image (`docs/aggejjo-hero.png`).
+- 📄 `LICENSE` (Apache-2.0).
+- 🧹 `just clean` / `just clean-inspect` recipes.
+
+### Changed
+- 🔗 Replaced local absolute paths to the spec with links to the public `palladius/respec` repo.
+
 ## [0.1.0] - 2026-11-28
 
 ### Added

@@ -8,7 +8,7 @@
    - Hard-deny floor rules (⛔) are deterministic and can never be overridden by Jev or user grants.
    - Destructive binaries (`rm`, `git rm`, `truncate`, `dd`, `shred`) and shell expansion shapes (`$(...)`, backticks, `eval`, `xargs`, `sh -c`) are never grantable.
    - Jev timeouts or errors fail closed to 🟠 (`ask`), never 🟢/🟡.
-3. **Foundry Isolation:** Never write implementation code inside `/home/riccardo/git/respec`. All code, tests, and evals live in `/home/riccardo/git/aggejjo`.
+3. **Foundry Isolation:** Never write implementation code inside `~/git/respec`. All code, tests, and evals live in `~/git/aggejjo`.
 4. **Shared Eval Contract:** Every implementation (`impls/rust`, `impls/python`, `impls/voice-mobile`) MUST implement the shared eval adapter contract so `evals/` can test all three identically without per-implementation test forks.
 
 ## UX & Voice/Tone Guidelines

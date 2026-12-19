@@ -4,7 +4,7 @@
 
 **Aggejjo** (`agj`) is a stronger Antigravity harness featuring **programmable threads** (both CLI and in-chat agent tools) and a **Jev System One traffic-light risk gate** on every mutating or executing tool call, maintaining **Antigravity parity by default** under `~/.agj/`.
 
-Source of truth specification: `/home/riccardo/git/respec/specs/agents/aggejjo/SPEC.md` (and `input_prompt.md`).
+Source of truth specification: [`respec/specs/agents/aggejjo/SPEC.md`](https://github.com/palladius/respec/blob/main/specs/agents/aggejjo/SPEC.md) (and `input_prompt.md`).
 
 ## The 3-Way Eval-Driven Bakeoff Experiment
 
