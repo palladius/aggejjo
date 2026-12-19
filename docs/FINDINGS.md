@@ -2,6 +2,13 @@
 
 Raw material for the "eval-driven development" article. Newest first.
 
+## 2026-12-19 (pm) — 🔌 one-line protocol bug, two contenders at 100
+
+1. **Root cause of the Ruby silence**: the harness proto says `InputEvent.user_input` is a `UserInput{parts:[{text}]}` message; antigravity-ruby-sdk sent a bare string, which localharness drops without a word. Found by diffing against the official Python SDK's `json_format.MessageToJson(InputEvent(...))`. Issue [palladius/antigravity-ruby-sdk#34](https://github.com/palladius/antigravity-ruby-sdk/issues/34), TDD fix in SDK 0.8.4 (+ SYSTEM step errors now surfaced). The 16 failing specs in that repo (policy/dsl) were already failing before the fix.
+2. `gemini-4-hydrogen` 503s are retried silently *inside* the harness: one turn took **147 s** before an answer arrived. Hence `live_env: GEMINI_MODEL=gemini-3.5-flash` for a fair, fast race.
+3. **agj-py** joins on the official SDK: ⚡ ~100 ms startup (heavy import deferred to a thread), same gate (ported, parity tests), 100/100.
+4. **Grand Prix: 🐍 100 · 💎 100 · 🦀 0 · 🎙️ 0.** The suites are saturated: the next evals must be harder (multi-turn, tool use through the gate in live mode, threads).
+
 ## 2026-12-19 — 🍨 AGENTS.md / GEMINI.md: eval first, then code
 
 1. **Eval first, everyone RED.** `IP-01` (AGENTS.md in Italian) and `IP-02` (GEMINI.md in English), both asking *"Che gelato mi piace?"*: 0/2 for all four contenders (ruby adapter had no `chat` kind, the others no adapter at all).

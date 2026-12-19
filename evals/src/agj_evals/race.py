@@ -71,6 +71,10 @@ def run_race(live: bool, runs: int) -> list[Lane]:
     budget = int(adapters.get("startup_budget_ms", 1000))
     gps = load_golden_paths(EVALS_DIR / "golden_paths")
     ips = instructions.load_instruction_paths(EVALS_DIR / "instruction_paths")
+    if live:
+        for key, value in (adapters.get("live_env") or {}).items():
+            os.environ.setdefault(key, str(value))
+        print(f"   🌍 live model: {os.environ.get('GEMINI_MODEL', '?')}")
     lanes = []
     for impl, spec in adapters["impls"].items():
         lane = Lane(impl, spec.get("emoji", "?"))
@@ -109,7 +113,8 @@ def _c(code: str, text: str) -> str:
 
 
 def render(lanes: list[Lane], live: bool) -> str:
-    ranked = sorted(lanes, key=lambda lane: (lane.dq, -lane.score, lane.impl))
+    # ties are broken by the faster time-to-first-prompt (the dealbreaker metric)
+    ranked = sorted(lanes, key=lambda lane: (lane.dq, -lane.score, lane.startup_p50_ms or float("inf"), lane.impl))
     medals = ["🥇", "🥈", "🥉"]
     lines = [
         "",

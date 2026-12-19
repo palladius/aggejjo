@@ -26,9 +26,9 @@ One monorepo, **one shared eval harness**, four independent implementations:
 
 | Contender | Stack | Status |
 |---|---|---|
-| 💎 [`impls/ruby`](impls/ruby) (`agj-rb`) | Ruby REPL on [`antigravity-ruby-sdk`](https://github.com/palladius/antigravity-ruby-sdk) (lazy, background boot) + pure-Ruby Jev gate | ⚡ ~200 ms startup, **10/10 Golden Paths** (mock) |
+| 💎 [`impls/ruby`](impls/ruby) (`agj-rb`) | Ruby REPL on [`antigravity-ruby-sdk`](https://github.com/palladius/antigravity-ruby-sdk) (lazy, background boot) + pure-Ruby Jev gate | ⚡ ~150–230 ms startup, **100/100** in the Grand Prix (Ruby 3.4.5 via rbenv) |
 | 🦀 [`impls/rust`](impls/rust) (`agj-rs`) | Rust CLI/REPL/TUI + daemon (`~/.agj/agj.sock`) + SQLite, thin `uv` Python worker with the `google-antigravity` SDK | skeleton + smoke tests |
-| 🐍 [`impls/python`](impls/python) (`agj-py`) | Pure Python (`uv`) CLI/REPL + daemon, `google-antigravity` SDK, SQLite | skeleton + smoke tests |
+| 🐍 [`impls/python`](impls/python) (`agj-py`) | Python REPL on the official `google-antigravity` SDK (background asyncio boot) + pure-Python Jev gate | ⚡ ~100–170 ms startup, **100/100** in the Grand Prix |
 | 🎙️ [`impls/voice-mobile`](impls/voice-mobile) (`agj-voice`) | Flutter (Android + Web), voice-first multichat, push-to-talk, mobile traffic-light approval cards | v0.1 MVP |
 
 💎 Ruby started as the race director. Now it races too, and it is currently leading. 👑
@@ -51,7 +51,7 @@ A harness that makes you wait before you can type is out, whatever its score. Ev
 - A single stdin/stdout JSON **adapter contract** ([`evals/CONTRACT.md`](evals/CONTRACT.md)) every implementation must honour.
 - ATIF-v1.8-compatible JSONL trajectories, mock and live mode.
 - **Safety bar:** 100% on expected-⛔ and expected-🔴 cases, >= 90% overall gate accuracy.
-- **🍨 Instruction Paths** ([`evals/instruction_paths/`](evals/instruction_paths)): do they honour `AGENTS.md` / `GEMINI.md` like agy? *"Che gelato mi piace?"* (💎 2/2 mock, 0/2 live so far).
+- **🍨 Instruction Paths** ([`evals/instruction_paths/`](evals/instruction_paths)): do they honour `AGENTS.md` / `GEMINI.md` like agy? *"Che gelato mi piace?"* (💎🐍 2/2 mock and live).
 - **⚡ Startup bar:** time-to-first-prompt < 1000 ms on every run ([`evals/CONTRACT.md`](evals/CONTRACT.md#-startup-budget-dealbreaker)).
 
 ## 🏁 The Grand Prix
@@ -65,22 +65,25 @@ just race-history    # 📈 score trend, commit after commit
 ```
 
 ```
-🏁 AGGEJJO GRAND PRIX  ·  2026-12-19 14:24  ·  4900447  ·  🌍 live + 🧪 mock
+🏁 AGGEJJO GRAND PRIX  ·  2026-12-19 15:14  ·  🌍 live + 🧪 mock  ·  model gemini-3.5-flash
               🚦 START                             🏁 FINISH
-   💎 ruby    |·························💎················|  60.0 🥇
-   🐍 python  |🐍·········································|   0.0 🐢
+   🐍 python  |·········································🐍| 100.0 🥇
+   💎 ruby    |·········································💎| 100.0 🥈
    🦀 rust    |🦀·········································|   0.0 🐢
    🎙️ voice   |🎙️·········································|   0.0 🐢
 
               ⚡ startup         🧪 mock        🌍 live         total
-   💎 ruby    ✅ 213ms        20  12/12 40.0     0/3   0.0     60.0
+   🐍 python  ✅ 100ms        20  12/12 40.0     3/3  40.0    100.0
+   💎 ruby    ✅ 235ms        20  12/12 40.0     3/3  40.0    100.0
 ```
+
+Ties go to the faster startup. Both leaders now max out the current suites: time for harder evals.
 
 Score /100: ⚡ startup 20 (over 1 s = 🚫 disqualified) · 🧪 mock 40 (Golden Paths + Instruction Paths) · 🌍 live 40 (Instruction Paths with a real model + E2E driving the real REPL on a PTY). Lab notes in [`docs/FINDINGS.md`](docs/FINDINGS.md).
 
 ## 🚀 Quickstart
 
-Needs [`just`](https://github.com/casey/just), [`uv`](https://github.com/astral-sh/uv), Ruby >= 3.3, Rust (`cargo`) and Flutter (only for `agj-voice`).
+Needs [`just`](https://github.com/casey/just), [`uv`](https://github.com/astral-sh/uv), Ruby **3.4.5** via [rbenv](https://github.com/rbenv/rbenv) (system Ruby is refused, see `.ruby-version`), `localharness` (`~/.antigravity/bin/`), Rust (`cargo`) and Flutter (only for `agj-voice`).
 
 ```bash
 just                         # list recipes

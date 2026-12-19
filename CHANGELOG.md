@@ -2,6 +2,19 @@
 
 All notable changes to **Aggejjo (`agj`)** are documented in this file.
 
+## [0.4.0] - 2026-12-19
+
+### Added
+- 🐍 **agj-py is racing**: REPL + pure-Python Jev gate (parity tests with the Ruby one) + official `google-antigravity` SDK booted in a background asyncio thread + AGENTS.md/GEMINI.md + eval adapter. ⚡ ~100–170 ms, 10/10 GP, 2/2 IP, 3/3 live.
+- 🌍 `evals/adapters.yaml` `live_env`: same model (`gemini-3.5-flash`) and timeout for every contender.
+
+### Fixed
+- 💎 **agj-rb live works**: root cause was upstream in antigravity-ruby-sdk ([#34](https://github.com/palladius/antigravity-ruby-sdk/issues/34), fixed in 0.8.4): `userInput` must be `{parts:[{text}]}`. Grand Prix: ruby 60 → **100**.
+
+### Changed
+- 💎 Ruby **3.4.5 or nothing**: `.ruby-version` (repo + `impls/ruby`), `bin/agj-rb` refuses older Rubies, adapters call the executable (rbenv shim), `just test-ruby` uses `rbenv exec`.
+- 🏁 Race ties are broken by the faster time-to-first-prompt.
+
 ## [0.3.0] - 2026-12-19
 
 ### Added

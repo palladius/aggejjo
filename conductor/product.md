@@ -12,7 +12,7 @@ This single monorepo (`palladius/aggejjo`) hosts **one shared evaluation & bench
 
 1. **`impls/rust/` (`agj-rs`) — Rust Outside, Python Inside:**
    - Rust CLI/REPL/TUI + background daemon (`~/.agj/agj.sock`) + SQLite (`~/.agj/state.db`) + Rust Jev Gate + thin `uv`-managed Python worker using `google-antigravity` SDK.
-2. **`impls/python/` (`agj-py`) — Pure Python Harness:**
+2. **`impls/python/` (`agj-py`) — Python on the official `google-antigravity` SDK (REPL live since 2026-12-19):**
    - Pure Python CLI/REPL + daemon/service built with `uv`, `google-antigravity` SDK (and `agents-cli` eval/scaffolding tooling), SQLite, and Jev Gate.
 4. **`impls/ruby/` (`agj-rb`) — Ruby on the Antigravity Ruby SDK (added 2026-12-19):**
    - Ruby REPL + pure-Ruby Jev gate, `palladius/antigravity-ruby-sdk` loaded lazily in a background thread so the prompt shows up in ~200 ms.

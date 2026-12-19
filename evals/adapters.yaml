@@ -7,19 +7,25 @@
 
 startup_budget_ms: 1000
 
+# 🌍 live runs: same model and patience for every contender (fair race). Existing env wins.
+live_env:
+  GEMINI_MODEL: gemini-3.5-flash      # gemini-4-hydrogen returned HTTP 503 "high demand" on 2026-12-19
+  ANTIGRAVITY_TIMEOUT_LLM: "120"
+
 impls:
   ruby:
     emoji: "💎"
-    interactive: ["ruby", "impls/ruby/bin/agj-rb"]
-    adapter: ["ruby", "impls/ruby/bin/agj-rb", "adapter"]
+    # shebang `env ruby` -> rbenv shim -> .ruby-version (3.4.5); system Ruby is refused by bin/agj-rb
+    interactive: ["impls/ruby/bin/agj-rb"]
+    adapter: ["impls/ruby/bin/agj-rb", "adapter"]
   rust:
     emoji: "🦀"
     interactive: null   # TODO(phase 5): REPL
     adapter: null       # TODO(phase 6)
   python:
     emoji: "🐍"
-    interactive: null   # TODO: REPL
-    adapter: null
+    interactive: ["uv", "run", "-q", "--project", "impls/python", "agj-py"]
+    adapter: ["uv", "run", "-q", "--project", "impls/python", "agj-py", "adapter"]
   voice:
     emoji: "🎙️"
     interactive: null   # Flutter app: startup measured on device (time-to-mic-ready), TBD

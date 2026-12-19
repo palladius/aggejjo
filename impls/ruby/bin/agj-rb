@@ -2,6 +2,9 @@
 # frozen_string_literal: true
 
 AGJ_T0 = Process.clock_gettime(Process::CLOCK_MONOTONIC) # ⚡ startup clock: keep this the FIRST line
+if Gem::Version.new(RUBY_VERSION) < Gem::Version.new("3.4.5")
+  abort "💎 agj-rb needs Ruby >= 3.4.5 (got #{RUBY_VERSION} at #{RbConfig.ruby}). Use rbenv: `rbenv install 3.4.5` (see .ruby-version)."
+end
 
 =begin
   💎🚦 agj-rb — Aggejjo in Ruby: Antigravity harness + Jev traffic-light gate.

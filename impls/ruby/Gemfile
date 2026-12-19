@@ -4,7 +4,7 @@
 # This Gemfile documents the deps and lets you `bundle install` the SDK + its gems.
 source "https://rubygems.org"
 
-ruby ">= 3.3"
+ruby ">= 3.4.5"
 
 gem "antigravity-sdk", github: "palladius/antigravity-ruby-sdk" # lazy-loaded in background
 gem "reline"

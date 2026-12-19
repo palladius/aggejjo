@@ -13,7 +13,7 @@ test-evals:
 
 # Test Implementation 0: Ruby (agj-rb) — includes the ⚡ <1s startup dealbreaker test
 test-ruby:
-    cd impls/ruby && ruby -Ilib -Itest -e 'Dir["test/*_test.rb"].sort.each { require_relative _1 }'
+    cd impls/ruby && rbenv exec ruby -Ilib -Itest -e 'Dir["test/*_test.rb"].sort.each { require_relative _1 }'
 
 # 💎 Start the Ruby REPL (prompt in < 1 s; Antigravity SDK boots in background)
 run-ruby *args:
