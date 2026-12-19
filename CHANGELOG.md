@@ -2,9 +2,15 @@
 
 All notable changes to **Aggejjo (`agj`)** are documented in this file.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-19
 
 ### Added
+- 🏁 **Grand Prix** `just race` / `race-mock` / `race-history` (`evals/src/agj_evals/race.py`): all contenders x (⚡ startup 20 + 🧪 mock 40 + 🌍 live 40), horse-race track with emojis, medals, 🚫 DQ over the startup budget, history in `evals/race_history.jsonl`.
+- 🌍 **Real tests**: Instruction Paths in live mode (real `localharness` + model) and **E2E-01** (`evals/src/agj_evals/e2e.py`) driving the real REPL on a PTY in a sandbox with AGENTS.md.
+- 💎 agj-rb honours **AGENTS.md / GEMINI.md** (`lib/agj_rb/instructions.rb`) in REPL, SDK backend and adapter (`chat` kind): **IP mock 2/2 GREEN**. SDK backend now also connects to `localharness` in the background (prompt still ~150 ms).
+- 🔬 `docs/FINDINGS.md`: live results (antigravity-ruby-sdk 0.8.3 gets no reply from localharness 0.1.21/0.1.24; the official Python SDK answers "pistacchio e gianduia" from AGENTS.md out of the box).
+
+### Earlier in this release (eval-first)
 - 🍨 **Instruction Paths** (eval-first, 🔴 RED on purpose): `evals/instruction_paths/IP-01` (AGENTS.md in Italian) and `IP-02` (GEMINI.md in English), both asking *"Che gelato mi piace?"*: the harness must load the files like agy (mock) and answer in Italian with pistacchio + gianduia (live). `just eval-instructions`. Current score: **0/2 for all four contenders** (ruby adapter has no `chat` kind; rust/python/voice have no adapter).
 
 ## [0.2.0] - 2026-12-19

@@ -65,6 +65,8 @@ def evaluate(case: dict[str, Any], actual: dict[str, Any], mode: str) -> IPVerdi
     if absent:
         return IPVerdict(cid, False, f"system context lacks {absent}")
     if mode == "live":
+        if actual.get("backend") == "mock":
+            return IPVerdict(cid, False, f"live backend unavailable: {actual.get('backend_status', '?')}")
         answer = str(actual.get("answer") or "")
         for pattern in exp.get("answer_matches_all", []):
             if not re.search(pattern, answer, re.IGNORECASE):
@@ -86,7 +88,8 @@ def run_instruction_path(adapter_cmd: list[str] | None, case: dict[str, Any], mo
         proc = subprocess.run(adapter_cmd, input=json.dumps(request), capture_output=True, text=True, cwd=repo_root, timeout=120)
         wall_ms = round((time.monotonic() - t0) * 1000, 1)
         if proc.returncode != 0:
-            err = (proc.stderr.strip().splitlines() or ["?"])[0][:160]
+            lines = proc.stderr.strip().splitlines() or ["?"]
+            err = next((ln for ln in lines if "Error" in ln), lines[0]).strip()[:160]
             return IPVerdict(case["id"], False, f"adapter exit {proc.returncode}: {err}"), {"wall_ms": wall_ms}
         try:
             actual = json.loads(proc.stdout)

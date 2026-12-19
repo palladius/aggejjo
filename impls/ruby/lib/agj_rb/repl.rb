@@ -14,6 +14,7 @@
 require "reline"
 require_relative "gate"
 require_relative "backend"
+require_relative "instructions"
 
 module AgjRb
   class Repl
@@ -32,12 +33,14 @@ module AgjRb
       @t0 = t0
       @out = out
       @gate = Gate.new(tracked: ->(path) { system("git", "ls-files", "--error-unmatch", path, out: File::NULL, err: File::NULL) })
-      @backend = mock ? Backend::Mock.new : Backend::Sdk.new(gate: @gate)
+      @instructions = Instructions.load(Dir.pwd)
+      @backend = mock ? Backend::Mock.new : Backend::Sdk.new(gate: @gate, system_instruction: @instructions.text)
     end
 
     def run
       @ready_ms = ms_since(@t0)
       @out.puts "💎🚦 Aggejjo agj-rb v#{VERSION}  ⚡ ready in #{@ready_ms} ms  (/help, /quit)"
+      @out.puts "   📜 standing instructions: #{@instructions.files.join(', ')}" unless @instructions.empty?
       @backend.boot_async! if @backend.respond_to?(:boot_async!)
       while (line = read_line)
         line = line.strip
@@ -81,6 +84,7 @@ module AgjRb
     def status
       @out.puts "   ⚡ prompt ready in #{@ready_ms} ms (budget 1000 ms)"
       @out.puts "   #{@backend.status}"
+      @out.puts "   📜 instructions: #{@instructions.empty? ? '(no AGENTS.md / GEMINI.md here)' : @instructions.files.join(', ')}"
     end
 
     def chat(text)

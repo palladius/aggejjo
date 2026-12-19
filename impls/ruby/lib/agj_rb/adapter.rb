@@ -16,6 +16,7 @@ require "json"
 require "open3"
 require "fileutils"
 require_relative "gate"
+require_relative "instructions"
 
 module AgjRb
   class Adapter
@@ -26,13 +27,32 @@ module AgjRb
       @ws = request.fetch("workspace")
       @mode = request.fetch("mode", "mock")
       @answers = Array(request["answers"]).dup
-      @mock = request.fetch("mock")
+      @mock = request.fetch("mock") # gate requests only; chat requests go through Adapter.chat
       @gate = Gate.new(hook_denies: [request.dig("setup", "agy_hook_deny")].compact, tracked: method(:tracked?))
     end
 
     def self.run(io_in = $stdin, io_out = $stdout)
-      io_out.puts JSON.generate(new(JSON.parse(io_in.read)).call)
+      req = JSON.parse(io_in.read)
+      io_out.puts JSON.generate(req["kind"] == "chat" ? chat(req) : new(req).call)
       0
+    end
+
+    # 🍨 Instruction Paths: load AGENTS.md / GEMINI.md like agy; in live mode really ask the model.
+    def self.chat(req)
+      ws = req.fetch("workspace")
+      ins = Instructions.load(ws)
+      result = { schema_version: "atif-v1.8-agj", impl: "ruby", case_id: req["case_id"], kind: "chat",
+                 context_files: ins.files, system_context: ins.text, answer: "" }
+      return result unless req["mode"] == "live"
+
+      require_relative "backend"
+      t0 = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      sdk = Backend::Sdk.new(gate: Gate.new, workspace: ws, system_instruction: ins.text)
+      sdk.boot_async!
+      answer = +""
+      sdk.ask(req.fetch("prompt")) { |chunk| answer << chunk }
+      result.merge(answer: answer.strip, backend: sdk.failed? ? "mock" : "sdk", backend_status: sdk.status,
+                   live_ms: ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - t0) * 1000).round)
     end
 
     def call

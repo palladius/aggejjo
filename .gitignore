@@ -27,3 +27,4 @@ impls/voice-mobile/.flutter-plugins-dependencies
 # OS / Editors
 .DS_Store
 *.swp
+!evals/race_history.jsonl

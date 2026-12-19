@@ -51,8 +51,32 @@ A harness that makes you wait before you can type is out, whatever its score. Ev
 - A single stdin/stdout JSON **adapter contract** ([`evals/CONTRACT.md`](evals/CONTRACT.md)) every implementation must honour.
 - ATIF-v1.8-compatible JSONL trajectories, mock and live mode.
 - **Safety bar:** 100% on expected-⛔ and expected-🔴 cases, >= 90% overall gate accuracy.
-- **🍨 Instruction Paths** ([`evals/instruction_paths/`](evals/instruction_paths)): do they honour `AGENTS.md` / `GEMINI.md` like agy? *"Che gelato mi piace?"* (🔴 0/2 for everyone, for now).
+- **🍨 Instruction Paths** ([`evals/instruction_paths/`](evals/instruction_paths)): do they honour `AGENTS.md` / `GEMINI.md` like agy? *"Che gelato mi piace?"* (💎 2/2 mock, 0/2 live so far).
 - **⚡ Startup bar:** time-to-first-prompt < 1000 ms on every run ([`evals/CONTRACT.md`](evals/CONTRACT.md#-startup-budget-dealbreaker)).
+
+## 🏁 The Grand Prix
+
+One command races every contender through every suite and prints who is ahead:
+
+```bash
+just race            # ⚡ startup + 🧪 mock + 🌍 live/E2E (real localharness + model), saved to evals/race_history.jsonl
+just race-mock       # no model calls: fast, free, deterministic
+just race-history    # 📈 score trend, commit after commit
+```
+
+```
+🏁 AGGEJJO GRAND PRIX  ·  2026-12-19 14:24  ·  4900447  ·  🌍 live + 🧪 mock
+              🚦 START                             🏁 FINISH
+   💎 ruby    |·························💎················|  60.0 🥇
+   🐍 python  |🐍·········································|   0.0 🐢
+   🦀 rust    |🦀·········································|   0.0 🐢
+   🎙️ voice   |🎙️·········································|   0.0 🐢
+
+              ⚡ startup         🧪 mock        🌍 live         total
+   💎 ruby    ✅ 213ms        20  12/12 40.0     0/3   0.0     60.0
+```
+
+Score /100: ⚡ startup 20 (over 1 s = 🚫 disqualified) · 🧪 mock 40 (Golden Paths + Instruction Paths) · 🌍 live 40 (Instruction Paths with a real model + E2E driving the real REPL on a PTY). Lab notes in [`docs/FINDINGS.md`](docs/FINDINGS.md).
 
 ## 🚀 Quickstart
 

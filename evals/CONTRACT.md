@@ -92,3 +92,9 @@ The adapter answers with:
 - **live**: the answer must mention both flavours (`pistacchi…`, `giandui…|gianduj…`) and be in Italian.
 - Unlike the Golden Paths, **no adapter = ❌ FAIL** here: this is table stakes, not a stretch goal.
 - `just eval-instructions [mode]`; also part of `just eval-golden` / `just eval-all`.
+
+## 🌍 Live & E2E
+
+- `mode: live` uses the real `localharness` + a real model (needs `GEMINI_API_KEY`). In live chat requests the adapter must also return `backend` (`sdk`/`mock`) so a silent fallback to a mock is reported as a failure, never as a pass.
+- **E2E** cases (`evals/src/agj_evals/e2e.py`) bypass adapters entirely: the runner spawns the `interactive` REPL on a PTY inside a sandbox, types the question and reads the screen.
+- `just race` aggregates everything into a score /100 (⚡ 20 · 🧪 40 · 🌍 40).

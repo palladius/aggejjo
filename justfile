@@ -27,6 +27,18 @@ eval-startup runs="5":
 eval-instructions mode="mock":
     UV_CACHE_DIR=/tmp/uv-cache UV_LINK_MODE=copy UV_INDEX_URL=https://pypi.org/simple uv run --project evals python -m agj_evals.runner --all --instructions --mode {{mode}}
 
+# 🏁 THE GRAND PRIX: all contenders x (⚡ startup + 🧪 mock + 🌍 live/E2E), horse-race view + score /100
+race *args:
+    UV_CACHE_DIR=/tmp/uv-cache UV_LINK_MODE=copy UV_INDEX_URL=https://pypi.org/simple uv run -q --project evals python -m agj_evals.race {{args}}
+
+# 🏁 Grand Prix without model calls (fast, free, deterministic)
+race-mock:
+    just race --mock-only --no-save
+
+# 📈 Score trend of past races (evals/race_history.jsonl)
+race-history:
+    just race --history
+
 # Test Implementation 1: Rust (agj-rs)
 test-rust:
     cargo test --manifest-path impls/rust/Cargo.toml

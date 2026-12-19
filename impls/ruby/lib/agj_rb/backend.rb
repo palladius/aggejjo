@@ -26,9 +26,10 @@ module AgjRb
     class Sdk
       attr_reader :status, :boot_ms
 
-      def initialize(gate:, workspace: Dir.pwd)
+      def initialize(gate:, workspace: Dir.pwd, system_instruction: nil)
         @gate = gate
         @workspace = workspace
+        @system_instruction = system_instruction
         @status = "⏳ booting Antigravity SDK in background…"
         @agent = nil
         @error = nil
@@ -68,8 +69,9 @@ module AgjRb
         add_sdk_to_load_path
         require "antigravity"
         Antigravity::Connection::LocalConnection.find_binary! # fail fast if localharness is missing
-        @agent = Antigravity::Agent.new(workspace: @workspace)
+        @agent = Antigravity::Agent.new(workspace: @workspace, system_instruction: @system_instruction, auto_logger: false)
         wire_gate(@agent.hooks)
+        @agent.connect! # spawn localharness + handshake + session init, still in background
       end
 
       def add_sdk_to_load_path
