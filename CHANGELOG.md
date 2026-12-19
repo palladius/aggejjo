@@ -2,6 +2,12 @@
 
 All notable changes to **Aggejjo (`agj`)** are documented in this file.
 
+## [0.11.0] - 2026-12-19
+
+### Added
+- 🦀 agj-rs SPEC CLI: `agj-rs threads ls|new|show|archive|restore|pin|unpin|rename|msg` (short ids = last 8 ULID chars, prefix/suffix resolution like agj-py) and `agj-rs grants ls|add|rm [--global] [--kind allow|ask|deny]`, all with `--json`, on the shared `$AGJ_HOME` (state.db + agy grant files, same as agj-py/agj-rb; repo `.agents/settings.json` allow ignored).
+- 🦀 REPL: grants in force at startup (allow -> grant, ask -> ask-grant, deny -> ⛔), 🟠 "Always allow" persisted to the agy project file, `/grants`, `/threads`, `/new [n]`.
+
 ## [0.10.1] - 2026-12-19
 
 ### Added

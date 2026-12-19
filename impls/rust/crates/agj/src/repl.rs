@@ -9,7 +9,9 @@ pub const PROMPT: &str = "🦀 agj-rs ❯ "; // evals look for "❯" on a PTY to
 const HELP: &str = "Slash commands:
   /gate <cmd> [p=0.42]  dry-run the Jev gate (light, rule, decision, latency)
   /status               backend status and startup timings
-  /grants               \"Always allow\" grants of this session
+  /grants               \"Always allow\" / ask / deny grants in force (agy syntax, ~/.agj/config)
+  /threads              threads of this project (state.db)
+  /new [n]              open n new threads in this project
   /help                 this help
   /quit                 bye (also Ctrl-D)
 Anything else is sent to the agent (google-antigravity in the uv Python worker, or the mock backend).";
@@ -32,6 +34,9 @@ pub fn run(t0: Instant, mock: bool) -> i32 {
     // 🙋 every tool call the model proposes is judged here: gate + approval modal (🟠 1 step, 🔴 type the target)
     let asker = if std::io::stdin().is_terminal() { Asker::Tty } else { Asker::DenyAll };
     let mut keeper = Keeper::new(&cwd, asker);
+    let grants = crate::grants::Grants::new(&cwd, None);
+    grants.apply(&mut keeper.gate);
+    keeper.persist = Some(grants);
 
     let stdin = std::io::stdin();
     let mut line = String::new();
@@ -58,7 +63,28 @@ pub fn run(t0: Instant, mock: bool) -> i32 {
                 let files = if ins.files.is_empty() { "(no AGENTS.md / GEMINI.md here)".to_string() } else { ins.files.join(", ") };
                 println!("   📜 instructions: {files}");
             }
-            "/grants" => println!("{}", if keeper.gate.grants.is_empty() { "(no grants yet)".into() } else { keeper.gate.grants.join("\n") }),
+            "/grants" => {
+                let g = &keeper.gate;
+                if g.grants.is_empty() && g.asks.is_empty() && g.hook_denies.is_empty() {
+                    println!("(no grants yet)");
+                }
+                for (k, list) in [("allow", &g.grants), ("ask", &g.asks), ("deny", &g.hook_denies)] {
+                    for x in list.iter() {
+                        println!("   {k:<5} {x}");
+                    }
+                }
+            }
+            "/threads" => {
+                crate::cli::threads(&["ls".into()]);
+            }
+            l if l == "/new" || l.starts_with("/new ") => {
+                let n = l[4..].trim();
+                let mut a = vec!["new".to_string()];
+                if !n.is_empty() {
+                    a.extend(["-n".to_string(), n.to_string()]);
+                }
+                let _ = crate::cli::threads(&a);
+            }
             l if l.starts_with("/gate ") => {
                 let (cmd, p) = match l[6..].rsplit_once(" p=") {
                     Some((c, p)) => (c, p.parse::<f64>().ok()),

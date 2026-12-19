@@ -41,6 +41,8 @@ pub struct Keeper {
     pub workspace: PathBuf,
     pub events: Vec<Value>,
     pub verbose: bool,
+    /// Where "Always allow" is persisted (REPL: agy project file); None = session only (evals).
+    pub persist: Option<crate::grants::Grants>,
 }
 
 pub struct Verdict {
@@ -63,7 +65,7 @@ impl Keeper {
         let ws = workspace.to_path_buf();
         let w2 = ws.clone();
         let gate = Gate::default().with_workspace(ws.clone()).with_tracked(move |p| crate::adapter::tracked(&w2, p));
-        Keeper { gate, asker, workspace: ws, events: vec![], verbose: false }
+        Keeper { gate, asker, workspace: ws, events: vec![], verbose: false, persist: None }
     }
 
     /// Judge one tool call. `p_safe` None = ask the local Jev; still None = fail-closed 🟠.
@@ -91,7 +93,13 @@ impl Keeper {
             answer = normalize(&self.asker.next(&menu));
             allowed = answer == "approve" || answer == "always";
             if answer == "always" && d.offered_always_allow() {
-                self.gate.grant(d.grant.as_deref().unwrap());
+                let g = d.grant.as_deref().unwrap();
+                self.gate.grant(g);
+                if let Some(p) = &self.persist {
+                    if p.edit(g, false, "allow", true).is_ok() {
+                        println!("   🎟️  saved {g} (agj-rs grants ls)");
+                    }
+                }
             }
             if allowed && d.light == Light::Red {
                 steps = 2;
