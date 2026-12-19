@@ -55,8 +55,7 @@ module AgjRb
       @thread = nil
       @backends = {}
       @spare = new_backend # booted right after the prompt, adopted by the first thread
-      @seen = Hash.new(0)      # inbox messages already shown to the human…
-      @delivered = Hash.new(0) # …and already handed to the agent
+      @seen = Hash.new(0) # inbox messages already shown to the human (the agent's cursor is in state.db)
     end
 
     def run
@@ -194,9 +193,7 @@ module AgjRb
         @thread = t = @threads.rename(t["id"], text[0, 48])
       end
       show_inbox
-      msgs = @threads.inbox(t["id"])
-      inbox = msgs.drop(@delivered[t["id"]]).map { "📨 message from thread #{Threads.short(_1['from'].to_s)}: #{_1['text']}" }
-      @delivered[t["id"]] = msgs.size
+      inbox = @threads.take_inbox(t["id"]).map { "📨 message from thread #{Threads.short(_1['from'].to_s)}: #{_1['text']}" }
       @threads.log(t["id"], "user", text)
       answer = +""
       backend.ask([*inbox, text].join("\n")) do |chunk|

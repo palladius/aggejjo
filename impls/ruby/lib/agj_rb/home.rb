@@ -4,7 +4,7 @@
   💎🏠 AgjRb::Home — where agj-rb keeps its state: `~/.agj/` (or `$AGJ_HOME`).
 
   Mirrors `~/.gemini/` (SPEC "Storage"): config/config.json, config/projects/,
-  brain/<thread-id>/, plus agj-only runtime files (threads.json). Never `~/.gemini/`.
+  brain/<thread-id>/, plus agj-only runtime files (state.db, shared with agj-py / agj-rs). Never `~/.gemini/`.
 =end
 
 require "json"

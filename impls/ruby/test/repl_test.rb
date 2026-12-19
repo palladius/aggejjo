@@ -4,6 +4,7 @@ require_relative "test_helper"
 require "tmpdir"
 require "open3"
 require "json"
+require "agj_rb/threads"
 
 class ReplTest < Minitest::Test
   def setup = (@home = Dir.mktmpdir("agj-home"))
@@ -14,11 +15,11 @@ class ReplTest < Minitest::Test
     out
   end
 
-  def threads = JSON.parse(File.read(File.join(@home, "threads.json")))["threads"]
+  def threads = AgjRb::Threads.new(root: @home).list(state: "all")
 
   def test_quit_leaves_no_junk_thread
     repl("/quit\n")
-    refute File.exist?(File.join(@home, "threads.json"))
+    refute File.exist?(File.join(@home, "state.db"))
   end
 
   def test_multi_turn_threads_switch_and_messages

@@ -2,6 +2,11 @@
 
 All notable changes to **Aggejjo (`agj`)** are documented in this file.
 
+## [0.9.1] - 2026-12-19
+
+### Changed
+- 💎🧵 agj-rb threads moved from `threads.json` to `$AGJ_HOME/state.db` with the **same SQLite schema as agj-py / agj-rs** (`threads`, `thread_messages` with a `delivered` cursor, `current_thread`): one `~/.agj`, three harnesses, shared threads (a thread made by `agj-rb threads new` shows up in `agj-py threads ls`). `sqlite3` is required lazily, never on the ⚡ prompt path.
+
 ## [0.9.0] - 2026-12-19
 
 ### Added

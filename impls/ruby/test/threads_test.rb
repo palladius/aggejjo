@@ -18,7 +18,7 @@ class ThreadsTest < Minitest::Test
     assert_equal "idle", t["state"]
     assert_nil t["parent_id"]
     assert_equal File.join(@home, "brain", t["id"]), t["save_dir"]
-    assert File.file?(File.join(@home, "threads.json"))
+    assert File.file?(File.join(@home, "state.db")), "same SQLite store as agj-py / agj-rs"
     assert_equal ["first"], AgjRb::Threads.new(root: @home).list.map { _1["title"] }
   end
 
@@ -61,7 +61,9 @@ class ThreadsTest < Minitest::Test
     assert_equal 1, inbox.size
     assert_equal({ "from" => a["id"], "to" => b["id"], "text" => "ciao da a" }, inbox.first.slice("from", "to", "text"))
     assert_empty @store.inbox(a["id"])
-    assert File.file?(File.join(@home, "brain", b["id"], "inbox.jsonl"))
+    assert_equal ["ciao da a"], @store.take_inbox(b["id"]).map { _1["text"] }
+    assert_empty @store.take_inbox(b["id"]), "delivered once"
+    assert_equal 1, @store.inbox(b["id"]).size, "but kept in the inbox"
   end
 
   def test_unknown_or_ambiguous_ids_raise

@@ -6,7 +6,7 @@ The fourth contender of the bakeoff, built on [palladius/antigravity-ruby-sdk](h
 just run-ruby                      # REPL: prompt in ~0.2 s, SDK boots in background
 impls/ruby/bin/agj-rb --mock       # offline echo backend
 impls/ruby/bin/agj-rb gate "git push origin main" --p-safe 0.95 --json
-impls/ruby/bin/agj-rb threads new -n 3 --parent <id>   # 🧵 programmable threads (~/.agj/threads.json)
+impls/ruby/bin/agj-rb threads new -n 3 --parent <id>   # 🧵 programmable threads (~/.agj/state.db, shared with agj-py/agj-rs)
 impls/ruby/bin/agj-rb grants add 'command(uv add)'     # 🎟️ agy-syntax grants (~/.agj/config/config.json)
 impls/ruby/bin/agj-rb import agy --dry-run             # 📥 read-only preview of what agy config would be imported
 just test-ruby                     # unit tests + ⚡ startup dealbreaker

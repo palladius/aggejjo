@@ -14,7 +14,7 @@ end
     agj-rb --mock          REPL with the offline mock backend
     agj-rb gate "<cmd>" [--p-safe 0.42] [--json]   dry-run the gate
     agj-rb adapter         eval adapter: Golden Path JSON on stdin -> ATIF JSON on stdout
-    agj-rb threads ls|new|archive|restore|pin|unpin|rename|msg|inbox   programmable threads (~/.agj/threads.json)
+    agj-rb threads ls|new|archive|restore|pin|unpin|rename|msg|inbox   programmable threads (~/.agj/state.db, shared with agj-py/agj-rs)
     agj-rb grants ls|add|rm ['command(uv add)'] [--project DIR]       "Always allow" grants, agy syntax
     agj-rb import agy [--dry-run] [--allow]                            read-only import from ~/.gemini/config
     agj-rb --version | --help | --ai-help
